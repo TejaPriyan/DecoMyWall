@@ -20,7 +20,6 @@ import {
   LoadingSkeleton,
 } from '@/components/ui';
 import {
-  checkLiveStorageConfigured,
   formatDisplayDateTime,
   getWallDisplayTitle,
   PinGate,
@@ -53,17 +52,6 @@ export function PosterPageClient({ slug }: PosterPageClientProps) {
 
   const loadPosterWall = React.useCallback(async () => {
     try {
-      const config = await checkLiveStorageConfigured();
-      if (!config.configured) {
-        setState({
-          status: 'unconfigured',
-          message:
-            'Supabase is not configured in this environment yet, so keepsake posters cannot be loaded.',
-          missingEnv: config.missingEnv,
-        });
-        return;
-      }
-
       const response = await fetch(
         `/api/guest/walls/${encodeURIComponent(slug)}`,
         { cache: 'no-store' }

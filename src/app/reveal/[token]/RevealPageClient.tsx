@@ -24,7 +24,6 @@ import {
   LoadingSkeleton,
 } from '@/components/ui';
 import {
-  checkLiveStorageConfigured,
   formatDisplayDateTime,
   getCountdownParts,
   getWallDisplayTitle,
@@ -57,17 +56,6 @@ export function RevealPageClient({ token }: RevealPageClientProps) {
 
   const loadReveal = React.useCallback(async () => {
     try {
-      const config = await checkLiveStorageConfigured();
-      if (!config.configured) {
-        setState({
-          status: 'unconfigured',
-          message:
-            'Supabase is not configured in this environment yet, so reveal links cannot be loaded.',
-          missingEnv: config.missingEnv,
-        });
-        return;
-      }
-
       const response = await fetch(
         `/api/guest/reveal/${encodeURIComponent(token)}`,
         { cache: 'no-store' }

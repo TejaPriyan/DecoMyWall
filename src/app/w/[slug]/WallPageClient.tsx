@@ -12,7 +12,7 @@ import {
   EmptyState,
   LoadingSkeleton,
 } from '@/components/ui';
-import { checkLiveStorageConfigured, WallExperience } from '@/components/wall';
+import { WallExperience } from '@/components/wall';
 import type { ApiErrorResponse, WallAccessResponse } from '@/types/yearwoven';
 
 export interface WallPageClientProps {
@@ -33,17 +33,6 @@ export function WallPageClient({ slug }: WallPageClientProps) {
 
   const loadWall = React.useCallback(async () => {
     try {
-      const config = await checkLiveStorageConfigured();
-      if (!config.configured) {
-        setState({
-          status: 'unconfigured',
-          message:
-            'Supabase is not configured in this environment yet, so live walls cannot be loaded.',
-          missingEnv: config.missingEnv,
-        });
-        return;
-      }
-
       const qs = revealParam ? `?reveal=${encodeURIComponent(revealParam)}` : '';
       const response = await fetch(
         `/api/guest/walls/${encodeURIComponent(slug)}${qs}`,

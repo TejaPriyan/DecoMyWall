@@ -37,11 +37,7 @@ import {
 import { SharePreviewBanner } from "@/components/wall/SharePreviewBanner";
 import { formatSupabaseAuthError } from "@/lib/supabase/auth-helpers";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import type {
-  ApiErrorResponse,
-  ConfigHealthResponse,
-  WallSummary,
-} from "@/types/yearwoven";
+import type { ApiErrorResponse, WallSummary } from "@/types/yearwoven";
 import { DeleteAccountModal } from "./DeleteAccountModal";
 import { WallCard } from "./WallCard";
 
@@ -92,27 +88,6 @@ export function DashboardClient() {
   const fetchWalls = useCallback(async () => {
     setState({ status: "loading" });
     try {
-      const healthRes = await fetch("/api/health", { cache: "no-store" }).catch(
-        () => null
-      );
-      if (healthRes && healthRes.ok) {
-        const health = (await healthRes
-          .json()
-          .catch(() => null)) as ConfigHealthResponse | null;
-        if (
-          health &&
-          (!health.supabaseConfigured || !health.supabaseAdminConfigured)
-        ) {
-          setState({
-            status: "unconfigured",
-            message:
-              "Supabase is not configured on this server. Add your Supabase environment variables to create and save walls.",
-            missingEnv: health.missingEnv,
-          });
-          return;
-        }
-      }
-
       const response = await fetch("/api/walls", { cache: "no-store" });
       const payload = (await response.json().catch(() => ({}))) as
         | { walls?: WallSummary[] }

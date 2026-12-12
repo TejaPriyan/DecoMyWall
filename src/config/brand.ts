@@ -153,7 +153,7 @@ export const LAYOUTS: readonly LayoutMeta[] = [
       "Clip sweets, shining plushies, and letters along twinkling fairy-light strings.",
     description:
       "A warm pastel wall strung with glowing fairy lights where every friend's gift hangs like a keepsake.",
-    sceneAssetPath: "/assets/cute/cozy-wall-3d.png",
+    sceneAssetPath: "/assets/cute/cozy-wall-3d.webp",
   },
   {
     key: "wish_tree",
@@ -163,7 +163,7 @@ export const LAYOUTS: readonly LayoutMeta[] = [
       "Hang shining treasures, chocolates, and gifts on a cozy 3D evergreen tree.",
     description:
       "Friends pick free shining charms, plushies, and chocolates to decorate your 2026 Wish Tree.",
-    sceneAssetPath: "/assets/cute/wish-tree-3d.png",
+    sceneAssetPath: "/assets/cute/wish-tree-3d.webp",
   },
   {
     key: "constellation",
@@ -173,7 +173,7 @@ export const LAYOUTS: readonly LayoutMeta[] = [
       "Decorate a snowy storybook cottage roofline and glowing windows with shining gifts.",
     description:
       "A warm 3D winter cottage draped in golden lights where friends hang glowing treasures and notes.",
-    sceneAssetPath: "/assets/cute/cozy-house-3d.png",
+    sceneAssetPath: "/assets/cute/cozy-house-3d.webp",
   },
 ] as const;
 

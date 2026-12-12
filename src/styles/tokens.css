@@ -188,28 +188,24 @@ body {
 
 /* Crisp dark translucent sender pill directly beneath hanging gifts */
 .yw-name-pill {
-  background: rgba(8, 22, 20, 0.72);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(8, 22, 20, 0.88);
   color: #f5f8f4;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow: 0 4px 12px rgba(4, 14, 12, 0.36);
 }
 
-/* Frosted dark-pine square tile for gift/ornament/topper pickers */
+/* Crisp dark-pine square tile for gift/ornament/topper pickers */
 .yw-glass-tile {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(14, 42, 38, 0.86);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
   color: #f5f8f4;
   transition: background-color 150ms ease, border-color 150ms ease,
     transform 150ms var(--yw-ease-bouncy), box-shadow 150ms ease;
 }
 
 .yw-glass-tile:hover {
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(20, 56, 51, 0.92);
+  border-color: rgba(255, 255, 255, 0.28);
 }
 
 .yw-glass-tile[data-selected="true"],
@@ -634,12 +630,10 @@ body:has([data-yw-chrome="transparent"]) header[data-site-header] .yw-site-heade
 @keyframes yw-fairy-glow {
   0%,
   100% {
-    opacity: 0.72;
-    filter: brightness(0.96);
+    opacity: 0.68;
   }
   50% {
     opacity: 1;
-    filter: brightness(1.08);
   }
 }
 
@@ -647,13 +641,11 @@ body:has([data-yw-chrome="transparent"]) header[data-site-header] .yw-site-heade
   0%,
   100% {
     opacity: 0.52;
-    transform: scale(0.9);
-    filter: drop-shadow(0 0 4px rgba(210, 181, 121, 0.35));
+    transform: scale3d(0.9, 0.9, 1);
   }
   50% {
     opacity: 1;
-    transform: scale(1.1);
-    filter: drop-shadow(0 0 9px rgba(242, 214, 146, 0.75));
+    transform: scale3d(1.1, 1.1, 1);
   }
 }
 

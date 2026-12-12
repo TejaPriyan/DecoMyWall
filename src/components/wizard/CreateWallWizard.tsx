@@ -289,36 +289,40 @@ export function CreateWallWizard() {
     let active = true;
 
     async function checkAuthAndHealth() {
-      try {
-        const res = await fetch("/api/health", { cache: "no-store" });
-        if (res.ok) {
-          const data = (await res.json()) as ConfigHealthResponse;
-          if (active) {
-            setHealth(data);
-            if (!data.supabaseConfigured || !data.supabaseAdminConfigured) {
-              setAuthStatus("unconfigured");
-              return;
-            }
-          }
+      const supabase = createSupabaseBrowserClient();
+
+      const healthPromise = fetch("/api/health", { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok) return null;
+          return (await res.json()) as ConfigHealthResponse;
+        })
+        .catch(() => null);
+
+      const userPromise = supabase
+        ? supabase.auth.getUser().catch(() => null)
+        : Promise.resolve(null);
+
+      const [healthData, userResult] = await Promise.all([
+        healthPromise,
+        userPromise,
+      ]);
+
+      if (!active) return;
+
+      if (healthData) {
+        setHealth(healthData);
+        if (!healthData.supabaseConfigured || !healthData.supabaseAdminConfigured) {
+          setAuthStatus("unconfigured");
+          return;
         }
-      } catch {
-        // Continue to client check
       }
 
-      const supabase = createSupabaseBrowserClient();
       if (!supabase) {
-        if (active) setAuthStatus("unconfigured");
+        setAuthStatus("unconfigured");
         return;
       }
 
-      try {
-        const { data } = await supabase.auth.getUser();
-        if (active) {
-          setAuthStatus(data.user ? "signed_in" : "signed_out");
-        }
-      } catch {
-        if (active) setAuthStatus("signed_out");
-      }
+      setAuthStatus(userResult?.data?.user ? "signed_in" : "signed_out");
     }
 
     void checkAuthAndHealth();

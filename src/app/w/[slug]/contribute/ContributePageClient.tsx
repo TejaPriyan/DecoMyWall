@@ -12,7 +12,6 @@ import {
   EmptyState,
   LoadingSkeleton,
 } from '@/components/ui';
-import { checkLiveStorageConfigured } from '@/components/wall';
 import type { ApiErrorResponse, WallAccessResponse } from '@/types/yearwoven';
 
 export interface ContributePageClientProps {
@@ -31,17 +30,6 @@ export function ContributePageClient({ slug }: ContributePageClientProps) {
 
   const loadWall = React.useCallback(async () => {
     try {
-      const config = await checkLiveStorageConfigured();
-      if (!config.configured) {
-        setState({
-          status: 'unconfigured',
-          message:
-            'Supabase is not configured in this environment yet, so contributions cannot be saved.',
-          missingEnv: config.missingEnv,
-        });
-        return;
-      }
-
       const response = await fetch(
         `/api/guest/walls/${encodeURIComponent(slug)}`,
         { cache: 'no-store' }

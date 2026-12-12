@@ -30,7 +30,7 @@ export function FeatureHighlights() {
       <div className="overflow-hidden rounded-[26px] border border-white/15 bg-[#102e2a]/90 shadow-[0_18px_40px_-16px_rgba(0,0,0,0.55)]">
         <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-white/10 bg-[#081a17]">
           <img
-            src="/assets/cute/gift-showcase-3d.png"
+            src="/assets/cute/gift-showcase-3d.webp"
             alt="3D clay showcase of free shining gifts, strawberry chocolate bar, truffle box, plush teddy bear, heart-sealed love letter, and glowing lantern"
             loading="lazy"
             decoding="async"

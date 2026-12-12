@@ -112,17 +112,19 @@ export function AuthClient() {
     let active = true;
 
     async function checkConfigAndSession() {
-      const [healthRes, flags] = await Promise.all([
+      const supabase = createSupabaseBrowserClient();
+      const [healthRes, flags, userRes] = await Promise.all([
         fetch("/api/health", { cache: "no-store" }).catch(() => null),
         fetchPublicAuthProviderFlags(
           process.env.NEXT_PUBLIC_SUPABASE_URL,
           process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
         ),
+        supabase ? supabase.auth.getUser().catch(() => null) : Promise.resolve(null),
       ]);
 
-      if (active) {
-        setProviderFlags(flags);
-      }
+      if (!active) return;
+
+      setProviderFlags(flags);
 
       if (healthRes && healthRes.ok) {
         const data = (await healthRes.json().catch(() => null)) as
@@ -133,33 +135,22 @@ export function AuthClient() {
         }
       }
 
-      const supabase = createSupabaseBrowserClient();
-      if (!supabase) {
-        if (active) setCheckingSession(false);
-        return;
+      if (userRes?.data?.user) {
+        const resolved: CurrentAuthUser = {
+          id: userRes.data.user.id,
+          email: userRes.data.user.email ?? null,
+          isAnonymous: Boolean(userRes.data.user.is_anonymous),
+          displayName: extractUserDisplayName(userRes.data.user.user_metadata),
+        };
+        setCurrentUser(resolved);
+        if (!resolved.isAnonymous) {
+          router.replace(nextPath);
+        } else if (resolved.displayName) {
+          setUpgradeDisplayName(resolved.displayName);
+        }
       }
 
-      try {
-        const { data } = await supabase.auth.getUser();
-        if (active && data.user) {
-          const resolved: CurrentAuthUser = {
-            id: data.user.id,
-            email: data.user.email ?? null,
-            isAnonymous: Boolean(data.user.is_anonymous),
-            displayName: extractUserDisplayName(data.user.user_metadata),
-          };
-          setCurrentUser(resolved);
-          if (!resolved.isAnonymous) {
-            router.replace(nextPath);
-          } else if (resolved.displayName) {
-            setUpgradeDisplayName(resolved.displayName);
-          }
-        }
-      } catch {
-        // Fall through to sign-in view.
-      } finally {
-        if (active) setCheckingSession(false);
-      }
+      setCheckingSession(false);
     }
 
     void checkConfigAndSession();
@@ -606,7 +597,7 @@ export function AuthClient() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            disabled={isUnconfigured || checkingSession || anyActionBusy}
+            disabled={isUnconfigured || anyActionBusy}
             leftAdornment={<EnvelopeIcon size={16} />}
           />
 
@@ -622,7 +613,7 @@ export function AuthClient() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            disabled={isUnconfigured || checkingSession || anyActionBusy}
+            disabled={isUnconfigured || anyActionBusy}
             leftAdornment={<LockIcon size={16} />}
             rightAdornment={
               <button
@@ -648,7 +639,7 @@ export function AuthClient() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
-                disabled={isUnconfigured || checkingSession || anyActionBusy}
+                disabled={isUnconfigured || anyActionBusy}
                 leftAdornment={<LockIcon size={16} />}
               />
 
@@ -662,7 +653,7 @@ export function AuthClient() {
                 maxLength={80}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                disabled={isUnconfigured || checkingSession || anyActionBusy}
+                disabled={isUnconfigured || anyActionBusy}
               />
             </>
           ) : null}
@@ -678,7 +669,7 @@ export function AuthClient() {
                 ? "Signing in..."
                 : "Creating account..."
             }
-            disabled={isUnconfigured || checkingSession || anyActionBusy}
+            disabled={isUnconfigured || anyActionBusy}
           >
             {passwordMode === "signin" ? "Sign in" : "Create account"}
           </Button>
@@ -727,7 +718,7 @@ export function AuthClient() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
-            disabled={isUnconfigured || checkingSession || anyActionBusy}
+            disabled={isUnconfigured || anyActionBusy}
             leftAdornment={<EnvelopeIcon size={16} />}
             hint="We will send a passwordless one-time sign-in link."
           />
@@ -742,7 +733,7 @@ export function AuthClient() {
             maxLength={80}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            disabled={isUnconfigured || checkingSession || anyActionBusy}
+            disabled={isUnconfigured || anyActionBusy}
           />
 
           <Button
@@ -752,7 +743,7 @@ export function AuthClient() {
             fullWidth
             loading={emailLoading}
             loadingText="Sending magic link..."
-            disabled={isUnconfigured || checkingSession || anyActionBusy}
+            disabled={isUnconfigured || anyActionBusy}
           >
             Send magic link
           </Button>
@@ -1068,6 +1059,16 @@ export function AuthClient() {
       ) : (
         /* Case C: Signed-out user — Quick 1-Tap Sign-In + Email Tabs */
         <div className="space-y-4">
+          {checkingSession && !isUnconfigured ? (
+            <p
+              role="status"
+              className="text-center text-[11px] text-[#c2d4cd]"
+            >
+              Checking existing session in background — you can sign in right
+              away.
+            </p>
+          ) : null}
+
           {/* Card 1: Quick 1-Tap Sign-In */}
           <div className="rounded-[26px] border border-white/15 bg-[#102e2a]/92 p-5 space-y-3 shadow-[0_16px_34px_-14px_rgba(0,0,0,0.55)]">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] yw-font-display text-[#e4ca90]">
@@ -1083,7 +1084,7 @@ export function AuthClient() {
                 leftIcon={<UserIcon size={17} />}
                 loading={guestLoading}
                 loadingText="Starting guest session..."
-                disabled={isUnconfigured || checkingSession || anyActionBusy}
+                disabled={isUnconfigured || anyActionBusy}
                 onClick={() => void handleGuestSignIn()}
               >
                 Continue as Guest (Instant)
@@ -1109,7 +1110,7 @@ export function AuthClient() {
                 leftIcon={<GoogleGlyphIcon size={18} />}
                 loading={googleLoading}
                 loadingText="Connecting Google..."
-                disabled={isUnconfigured || checkingSession || anyActionBusy}
+                disabled={isUnconfigured || anyActionBusy}
                 onClick={() => void handleGoogleSignIn()}
               >
                 Continue with Google

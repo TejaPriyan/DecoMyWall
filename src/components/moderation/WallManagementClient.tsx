@@ -25,10 +25,7 @@ import {
   LoadingSkeleton,
   Tabs,
 } from '@/components/ui';
-import {
-  checkLiveStorageConfigured,
-  getWallDisplayTitle,
-} from '@/components/wall/wall-utils';
+import { getWallDisplayTitle } from '@/components/wall/wall-utils';
 import type {
   ApiErrorResponse,
   CreatorContributionDTO,
@@ -70,16 +67,6 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
         let targetWallId = knownWallId;
 
         if (!targetWallId) {
-          const config = await checkLiveStorageConfigured();
-          if (!config.configured) {
-            setState({
-              status: 'unconfigured',
-              message: 'Supabase is not configured in this environment yet.',
-              missingEnv: config.missingEnv,
-            });
-            return;
-          }
-
           const listRes = await fetch('/api/walls', { cache: 'no-store' });
           const listBody = (await listRes.json().catch(() => ({}))) as
             | { walls?: WallSummary[] }

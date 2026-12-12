@@ -13,7 +13,29 @@ function applyPrivateRouteHeaders(request: NextRequest, response: NextResponse) 
   return response;
 }
 
+function needsSessionRefresh(pathname: string): boolean {
+  return (
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/create") ||
+    pathname.startsWith("/auth") ||
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/w/") ||
+    pathname.startsWith("/reveal/")
+  );
+}
+
+function hasSupabaseAuthCookie(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+}
+
 export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (!needsSessionRefresh(pathname) || !hasSupabaseAuthCookie(request)) {
+    return applyPrivateRouteHeaders(request, NextResponse.next({ request }));
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
 
@@ -64,6 +86,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon\\.svg|apple-icon\\.svg|assets/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js)$).*)",
+    "/((?!_next/static|_next/image|favicon\\.svg|apple-icon\\.svg|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|opengraph-image$|twitter-image$|llms\\.txt|llms-full\\.txt|assets/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|txt|xml|webmanifest)$).*)",
   ],
 };

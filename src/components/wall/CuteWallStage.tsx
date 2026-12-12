@@ -86,6 +86,7 @@ export function CuteWallStage({
         layoutKey={layoutKey}
         topperKey={topperKey ?? 'star'}
         showTopper
+        priority
         className="w-full aspect-[3/4]"
       >
         {/* Mid-height circular frosted page chevrons flanking the scene */}

@@ -41,8 +41,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
     'border border-[var(--yw-border-strong)] border-b-[3px] border-b-[var(--yw-secondary-lip)] active:border-b active:translate-y-[2px] ' +
     'hover:bg-[var(--yw-bg-subtle)] shadow-[var(--yw-shadow-xs)]',
   glass:
-    'bg-white/10 text-[#f5f8f4] border border-white/20 backdrop-blur-md ' +
-    'hover:bg-white/18 hover:border-[#d2b579]/55 active:scale-[0.98] ' +
+    'bg-[#12332d]/82 text-[#f5f8f4] border border-white/20 ' +
+    'hover:bg-[#19463e]/90 hover:border-[#d2b579]/55 active:scale-[0.98] ' +
     'shadow-[0_6px_18px_-8px_rgba(0,0,0,0.45)]',
   ghost:
     'bg-transparent text-[var(--yw-ink)] border border-transparent ' +

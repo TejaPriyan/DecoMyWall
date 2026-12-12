@@ -414,6 +414,10 @@ export interface ConfigHealthResponse {
   pinSecretConfigured: boolean;
   missingEnv: string[];
   timestamp: string;
+  region?: string;
+  databaseOk?: boolean;
+  storageOk?: boolean;
+  latencyMs?: number;
 }
 
 export interface ApiErrorResponse {

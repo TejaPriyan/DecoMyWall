@@ -57,6 +57,14 @@ export async function getAuthenticatedUser(): Promise<User | null> {
 }
 
 export async function getAuthSession(): Promise<AuthSessionResult> {
+  const cookieStore = await cookies();
+  const hasAuthCookie = cookieStore
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+  if (!hasAuthCookie) {
+    return { configured: isSupabaseConfigured(), user: null, error: null };
+  }
+
   if (!isSupabaseConfigured()) {
     return { configured: false, user: null, error: null };
   }

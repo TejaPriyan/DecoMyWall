@@ -79,9 +79,9 @@ export const SCENE_GIFT_SLOTS: Record<SceneLayoutKey, readonly SceneGiftSlot[]> 
 } as const;
 
 export const SCENE_IMAGE_MAP: Record<SceneLayoutKey, string> = {
-  wish_tree: '/assets/cute/wish-tree-3d.png',
-  memory_wall: '/assets/cute/cozy-wall-3d.png',
-  constellation: '/assets/cute/cozy-house-3d.png',
+  wish_tree: '/assets/cute/wish-tree-3d.webp',
+  memory_wall: '/assets/cute/cozy-wall-3d.webp',
+  constellation: '/assets/cute/cozy-house-3d.webp',
 } as const;
 
 export const SCENE_TOPPER_POSITION: Record<SceneLayoutKey, { x: number; y: number; size: number }> = {
@@ -207,8 +207,8 @@ export interface CuteSceneBackdropProps {
 }
 
 /**
- * Renders the 3:4 generated 3D clay backdrop (`wish-tree-3d.png`, `cozy-wall-3d.png`,
- * or `cozy-house-3d.png`) layered with softly glowing SVG fairy-light halos,
+ * Renders the 3:4 generated 3D clay backdrop (`wish-tree-3d.webp`, `cozy-wall-3d.webp`,
+ * or `cozy-house-3d.webp`) layered with softly glowing SVG fairy-light halos,
  * twinkling sparkles, gentle reduced-motion-safe falling snow/starlight, and the wall's `CuteTopper`.
  */
 export function CuteSceneBackdrop({
@@ -249,6 +249,7 @@ export function CuteSceneBackdrop({
         alt={alt ?? SCENE_ALT_LABELS[knownLayout]}
         draggable={false}
         decoding="async"
+        loading={priority ? 'eager' : undefined}
         fetchPriority={priority ? 'high' : undefined}
         className="pointer-events-none block h-full w-full select-none object-cover"
       />
