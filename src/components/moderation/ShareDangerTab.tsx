@@ -71,7 +71,8 @@ export function ShareDangerTab({
 
   const contributorTemplate = contributorInvite(
     wall.recipient_display_name,
-    contributeUrl
+    contributeUrl,
+    wall.layout_key
   );
   const recipientTemplate = recipientReveal(latestRevealUrl || wallUrl);
 

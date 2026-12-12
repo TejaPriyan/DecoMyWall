@@ -21,10 +21,12 @@ import {
   QRCodeCard,
   buttonClasses,
 } from "@/components/ui";
+import { SharePreviewBanner } from "@/components/wall/SharePreviewBanner";
 import {
   BRAND_NAME,
   contributorInvite,
   getLayoutMeta,
+  getSceneShareLabel,
   MEMORY_YEAR,
 } from "@/config/brand";
 import type { WallSummary } from "@/types/yearwoven";
@@ -63,12 +65,16 @@ export function ShareCreatedWallsStep({
       shareUrl.startsWith("http") || typeof window === "undefined"
         ? shareUrl
         : `${window.location.origin}${shareUrl}`;
-    const invite = contributorInvite(wall.recipient_display_name, resolvedUrl);
+    const scene = getSceneShareLabel(wall.layout_key);
+    const invite = contributorInvite(
+      wall.recipient_display_name,
+      resolvedUrl,
+      wall.layout_key
+    );
     if (supportsNativeShare) {
       try {
         await navigator.share({
-          title:
-            wall.title ?? `${wall.recipient_display_name}'s ${MEMORY_YEAR} Wall`,
+          title: `Deco ${wall.recipient_display_name}'s ${scene} — Send me gifts!`,
           text: invite,
           url: resolvedUrl,
         });
@@ -174,7 +180,8 @@ export function ShareCreatedWallsStep({
           const shareUrl = `${baseOrigin}/w/${wall.random_slug}`;
           const inviteText = contributorInvite(
             wall.recipient_display_name,
-            shareUrl
+            shareUrl,
+            wall.layout_key
           );
           const layoutMeta = getLayoutMeta(wall.layout_key);
           const qrOpen = Boolean(expandedQrIds[wall.id]);
@@ -275,6 +282,15 @@ export function ShareCreatedWallsStep({
                   </p>
                 ) : null}
               </div>
+
+              {/* Chat/link preview + PNG download */}
+              <SharePreviewBanner
+                recipientName={wall.recipient_display_name}
+                slug={wall.random_slug}
+                layoutKey={wall.layout_key}
+                topperKey={wall.topper_key}
+                tone="dark"
+              />
 
               {/* Ready-to-send invite copy */}
               <div className="rounded-2xl border border-white/12 bg-[#081a17]/65 p-3.5 space-y-2">

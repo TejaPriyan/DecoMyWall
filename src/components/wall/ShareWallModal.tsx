@@ -9,8 +9,13 @@ import {
   Modal,
   QRCodeCard,
 } from '@/components/ui';
-import { contributorInvite, recipientReveal } from '@/config/brand';
-import type { PublicWallDTO } from '@/types/yearwoven';
+import {
+  contributorInvite,
+  getSceneShareLabel,
+  recipientReveal,
+} from '@/config/brand';
+import type { LayoutKey, PublicWallDTO, TopperKey } from '@/types/yearwoven';
+import { SharePreviewBanner } from './SharePreviewBanner';
 import { buildWallAbsoluteUrl } from './wall-utils';
 
 export interface ShareWallModalProps {
@@ -19,7 +24,10 @@ export interface ShareWallModalProps {
   wall: Pick<
     PublicWallDTO,
     'recipient_display_name' | 'title' | 'random_slug' | 'has_pin' | 'visibility_mode'
-  >;
+  > & {
+    layout_key?: LayoutKey;
+    topper_key?: TopperKey;
+  };
   revealUrl?: string | null;
 }
 
@@ -52,9 +60,11 @@ export function ShareWallModal({
   );
   const targetRevealUrl = revealUrl || wallUrl;
 
+  const scene = getSceneShareLabel(wall.layout_key);
   const contributorMessage = contributorInvite(
     wall.recipient_display_name,
-    contributeUrl
+    contributeUrl,
+    wall.layout_key
   );
   const recipientMessage = recipientReveal(targetRevealUrl);
 
@@ -62,7 +72,7 @@ export function ShareWallModal({
     if (!canNativeShare) return;
     try {
       await navigator.share({
-        title: wall.title?.trim() || `${wall.recipient_display_name}'s 2026 Wall`,
+        title: `Deco ${wall.recipient_display_name}'s ${scene} — Send me gifts!`,
         text: contributorMessage,
         url: contributeUrl,
       });
@@ -149,6 +159,14 @@ export function ShareWallModal({
             </a>
           </div>
         </div>
+
+        <SharePreviewBanner
+          recipientName={wall.recipient_display_name}
+          slug={wall.random_slug}
+          layoutKey={wall.layout_key}
+          topperKey={wall.topper_key}
+          tone="paper"
+        />
 
         <QRCodeCard
           url={contributeUrl}

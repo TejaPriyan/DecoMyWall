@@ -31,8 +31,10 @@ import {
   BRAND_NAME,
   MEMORY_YEAR,
   contributorInvite,
+  getSceneShareLabel,
   recipientReveal,
 } from "@/config/brand";
+import { SharePreviewBanner } from "@/components/wall/SharePreviewBanner";
 import { formatSupabaseAuthError } from "@/lib/supabase/auth-helpers";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
@@ -205,11 +207,15 @@ export function DashboardClient() {
     const baseOrigin =
       origin || (typeof window !== "undefined" ? window.location.origin : "");
     const shareUrl = `${baseOrigin}/w/${wall.random_slug}`;
+    const scene = getSceneShareLabel(wall.layout_key);
     try {
       await navigator.share({
-        title:
-          wall.title ?? `${wall.recipient_display_name}'s ${MEMORY_YEAR} Wall`,
-        text: contributorInvite(wall.recipient_display_name, shareUrl),
+        title: `Deco ${wall.recipient_display_name}'s ${scene} — Send me gifts!`,
+        text: contributorInvite(
+          wall.recipient_display_name,
+          shareUrl,
+          wall.layout_key
+        ),
         url: shareUrl,
       });
       setShareFeedback("Shared via your device share sheet.");
@@ -224,6 +230,17 @@ export function DashboardClient() {
   const walls = state.status === "ready" ? state.walls : [];
   const totalGifts = walls.reduce((sum, w) => sum + w.published_count, 0);
   const totalPending = walls.reduce((sum, w) => sum + w.pending_count, 0);
+  const qrShareUrl = qrWall ? `${origin}/w/${qrWall.random_slug}` : "";
+  const qrInviteMessage = qrWall
+    ? contributorInvite(
+        qrWall.recipient_display_name,
+        qrShareUrl,
+        qrWall.layout_key
+      )
+    : "";
+  const qrRevealMessage = qrWall
+    ? recipientReveal(qrShareUrl, qrWall.recipient_display_name)
+    : "";
 
   return (
     <div className="space-y-5">
@@ -626,8 +643,16 @@ export function DashboardClient() {
               </div>
             ) : null}
 
+            <SharePreviewBanner
+              recipientName={qrWall.recipient_display_name}
+              slug={qrWall.random_slug}
+              layoutKey={qrWall.layout_key}
+              topperKey={qrWall.topper_key}
+              tone="paper"
+            />
+
             <QRCodeCard
-              url={`${origin}/w/${qrWall.random_slug}`}
+              url={qrShareUrl}
               title={`Scan for ${qrWall.recipient_display_name}`}
               subtitle={`${BRAND_NAME} ${MEMORY_YEAR} keepsake`}
               filename={`yearwoven-${qrWall.recipient_display_name}`}
@@ -640,16 +665,10 @@ export function DashboardClient() {
                 Friend invitation message
               </p>
               <p className="text-xs leading-relaxed text-[var(--yw-ink)] whitespace-pre-wrap">
-                {contributorInvite(
-                  qrWall.recipient_display_name,
-                  `${origin}/w/${qrWall.random_slug}`
-                )}
+                {qrInviteMessage}
               </p>
               <CopyButton
-                text={contributorInvite(
-                  qrWall.recipient_display_name,
-                  `${origin}/w/${qrWall.random_slug}`
-                )}
+                text={qrInviteMessage}
                 label="Copy invite message"
                 copiedLabel="Copied!"
                 size="sm"
@@ -661,16 +680,10 @@ export function DashboardClient() {
                 Recipient reveal message
               </p>
               <p className="text-xs leading-relaxed text-[var(--yw-ink)] whitespace-pre-wrap">
-                {recipientReveal(
-                  `${origin}/w/${qrWall.random_slug}`,
-                  qrWall.recipient_display_name
-                )}
+                {qrRevealMessage}
               </p>
               <CopyButton
-                text={recipientReveal(
-                  `${origin}/w/${qrWall.random_slug}`,
-                  qrWall.recipient_display_name
-                )}
+                text={qrRevealMessage}
                 label="Copy recipient note"
                 copiedLabel="Copied!"
                 size="sm"

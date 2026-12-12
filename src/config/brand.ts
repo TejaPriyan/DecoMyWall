@@ -51,14 +51,29 @@ export const OPEN_WHEN_PROMPT_SUGGESTIONS = [
 ] as const;
 
 export const CONTRIBUTOR_INVITE_TEMPLATE =
-  "I'm putting together a small memory wall for [name] — a collection of moments from 2026 and wishes for 2027. If you'd like to add a note, memory, or photo (no account needed), here is the link: [link]";
+  "Deco my wall & send me gifts for 2026 -> 2027! Tap [name]'s wall to hang free shining gifts, chocolates, memories, or secret wishes (no account needed): [link]";
 
 export const RECIPIENT_REVEAL_TEMPLATE =
   "A little collection of moments from the people who met you in 2026, and wishes we are carrying into 2027. Open your Yearwoven memory wall here: [link]";
 
-export function contributorInvite(name: string, link: string): string {
+export function getSceneShareLabel(layoutKey?: LayoutKey): string {
+  if (layoutKey === "wish_tree") return "Wish Tree";
+  if (layoutKey === "memory_wall") return "Cozy Wall";
+  if (layoutKey === "constellation") return "Gift House";
+  return "wall";
+}
+
+export function contributorInvite(
+  name: string,
+  link: string,
+  layoutKey?: LayoutKey
+): string {
   const safeName = name.trim() || "someone special";
   const safeLink = link.trim();
+  if (layoutKey) {
+    const scene = getSceneShareLabel(layoutKey);
+    return `Deco my ${scene} & send me gifts for 2026 -> 2027! Tap ${safeName}'s ${scene} to hang free shining gifts, chocolates, memories, or secret wishes (no account needed): ${safeLink}`;
+  }
   return CONTRIBUTOR_INVITE_TEMPLATE.replace("[name]", safeName).replace(
     "[link]",
     safeLink
