@@ -1,0 +1,27 @@
+# Yearwoven — Deco My Wall
+
+> A cozy, privacy-first web app for creating 2026 memory walls, wish trees, and gift houses where friends hang free shining gifts, chocolates, 2027 wishes, and secret notes without needing an account.
+
+## What It Is
+
+Yearwoven (Deco My Wall) lets wall owners pick a 3D scene (**Cozy Fairy Wall**, **2026 Wish Tree**, or **Cozy Gift House**), choose a topper and color mood, and share a single unlisted link. Friends open the link—no sign-up required—and hang any of 26 all-free shining gifts and chocolates paired with custom stationery notes, cute message fonts, optional photos, tiny 2027 plans, and time-locked Open-When envelopes.
+
+New walls default to **Secret Notes (`gifts_only`)** mode: visitors see all hanging gifts and sender names filling up the wall, while the message text and photos inside remain sealed server-side until unwrapped by the wall owner (or an unlocked recipient reveal link).
+
+## Key Highlights
+
+- **All Features 100% Free**: All 26 shining gifts and chocolates, 6 scene toppers, 5 message fonts, and 5 stationery papers are free with zero paywalls.
+- **No-Account Friend Contributions**: Contributors never need an account to hang a gift or attach up to 3 photos.
+- **3-Wall Gift Sets**: Create up to 3 completely isolated recipient walls in one flow, each with its own unguessable URL.
+- **Keepsake Extras**: Interactive month-by-month 2026 Rewind, printable Keepsake Posters with vector SVG export, scheduled Surprise Reveals, optional PIN locks, and creator moderation.
+
+## Verified Public Pages
+
+- [Home](/) : Create a 2026 memory wall, explore the 3D Wall/Tree/House preview, and read the FAQ.
+- [Sample Wall](/sample) : Interactive 14-gift playground comparing Friend View (sealed notes) and Owner View (unwrapped notes).
+- [Privacy and Trust](/privacy) : Plain-English overview of Secret Notes mode, unlisted wall links, EXIF photo stripping, and deletion controls.
+- [Full Documentation](/llms-full.txt) : Detailed reference for AI assistants and search indexers.
+
+## Privacy Boundaries
+
+Personal user walls (`/w/*`), surprise reveal pages (`/reveal/*`), creator dashboards (`/dashboard`), wall creation flows (`/create`), authentication routes (`/auth`), and API routes (`/api/*`) are private, emit `noindex, nofollow`, and are strictly excluded from search and AI indexing.

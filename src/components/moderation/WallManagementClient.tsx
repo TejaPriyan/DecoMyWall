@@ -1,0 +1,494 @@
+'use client';
+
+import * as React from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  AddIcon,
+  ArrowLeftIcon,
+  ExternalLinkIcon,
+  FlagIcon,
+  LockIcon,
+  PrintIcon,
+  ShareIcon,
+  ShieldIcon,
+  SlidersIcon,
+  WallGridIcon,
+} from '@/components/artwork';
+import {
+  Alert,
+  Badge,
+  Button,
+  buttonClasses,
+  Card,
+  EmptyState,
+  LoadingSkeleton,
+  Tabs,
+} from '@/components/ui';
+import {
+  checkLiveStorageConfigured,
+  getWallDisplayTitle,
+} from '@/components/wall/wall-utils';
+import type {
+  ApiErrorResponse,
+  CreatorContributionDTO,
+  ReportWithContribution,
+  WallInviteSummary,
+  WallSummary,
+} from '@/types/yearwoven';
+import { ModerationTab } from './ModerationTab';
+import { ReportsTab } from './ReportsTab';
+import { SettingsTab } from './SettingsTab';
+import { ShareDangerTab } from './ShareDangerTab';
+
+export interface WallManagementClientProps {
+  slug: string;
+}
+
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'unconfigured'; message: string; missingEnv?: string[] }
+  | { status: 'unauthenticated'; message: string }
+  | { status: 'forbidden'; message: string }
+  | { status: 'error'; message: string }
+  | {
+      status: 'ready';
+      wall: WallSummary;
+      invites: WallInviteSummary[];
+      contributions: CreatorContributionDTO[];
+      reports: ReportWithContribution[];
+    };
+
+export function WallManagementClient({ slug }: WallManagementClientProps) {
+  const router = useRouter();
+  const [state, setState] = React.useState<LoadState>({ status: 'loading' });
+  const [activeTab, setActiveTab] = React.useState<string>('moderation');
+
+  const loadAll = React.useCallback(
+    async (knownWallId?: string) => {
+      try {
+        let targetWallId = knownWallId;
+
+        if (!targetWallId) {
+          const config = await checkLiveStorageConfigured();
+          if (!config.configured) {
+            setState({
+              status: 'unconfigured',
+              message: 'Supabase is not configured in this environment yet.',
+              missingEnv: config.missingEnv,
+            });
+            return;
+          }
+
+          const listRes = await fetch('/api/walls', { cache: 'no-store' });
+          const listBody = (await listRes.json().catch(() => ({}))) as
+            | { walls?: WallSummary[] }
+            | ApiErrorResponse;
+
+          if (listRes.status === 503) {
+            const err = listBody as ApiErrorResponse;
+            setState({
+              status: 'unconfigured',
+              message:
+                err.error ||
+                'Supabase is not configured in this environment yet.',
+              missingEnv: err.missingEnv,
+            });
+            return;
+          }
+
+          if (listRes.status === 401) {
+            setState({
+              status: 'unauthenticated',
+              message:
+                'Sign in with your creator email link to moderate contributions and manage wall settings.',
+            });
+            return;
+          }
+
+          if (!listRes.ok) {
+            setState({
+              status: 'error',
+              message:
+                (listBody as ApiErrorResponse).error ||
+                'Unable to load your walls right now.',
+            });
+            return;
+          }
+
+          const walls = (listBody as { walls?: WallSummary[] }).walls ?? [];
+          const matched = walls.find((w) => w.random_slug === slug);
+          if (!matched) {
+            setState({
+              status: 'forbidden',
+              message:
+                'You are signed in, but this memory wall does not belong to your account (or the link has changed).',
+            });
+            return;
+          }
+          targetWallId = matched.id;
+        }
+
+        const [wallRes, contribRes, reportsRes] = await Promise.all([
+          fetch(`/api/walls/${encodeURIComponent(targetWallId)}`, {
+            cache: 'no-store',
+          }),
+          fetch(`/api/walls/${encodeURIComponent(targetWallId)}/contributions`, {
+            cache: 'no-store',
+          }),
+          fetch(`/api/walls/${encodeURIComponent(targetWallId)}/reports`, {
+            cache: 'no-store',
+          }),
+        ]);
+
+        if (
+          wallRes.status === 401 ||
+          contribRes.status === 401 ||
+          reportsRes.status === 401
+        ) {
+          setState({
+            status: 'unauthenticated',
+            message: 'Your session has expired. Please sign in again.',
+          });
+          return;
+        }
+
+        if (wallRes.status === 403 || wallRes.status === 404) {
+          setState({
+            status: 'forbidden',
+            message: 'Only the wall creator can manage this memory wall.',
+          });
+          return;
+        }
+
+        const failedRes = !wallRes.ok
+          ? wallRes
+          : !contribRes.ok
+            ? contribRes
+            : !reportsRes.ok
+              ? reportsRes
+              : null;
+
+        if (failedRes) {
+          const errPayload = (await failedRes.json().catch(() => ({}))) as ApiErrorResponse;
+          setState({
+            status: 'error',
+            message:
+              errPayload.error ||
+              'Could not load all management details for this wall. Please try refreshing.',
+          });
+          return;
+        }
+
+        const wallJson = (await wallRes.json()) as {
+          wall: WallSummary;
+          invites: WallInviteSummary[];
+        };
+        const contribJson = (await contribRes.json()) as {
+          contributions: CreatorContributionDTO[];
+        };
+        const reportsJson = (await reportsRes.json()) as {
+          reports: ReportWithContribution[];
+        };
+
+        setState({
+          status: 'ready',
+          wall: wallJson.wall,
+          invites: wallJson.invites ?? [],
+          contributions: contribJson.contributions ?? [],
+          reports: reportsJson.reports ?? [],
+        });
+      } catch {
+        setState({
+          status: 'error',
+          message:
+            'A network error prevented loading wall management data. Please try again.',
+        });
+      }
+    },
+    [slug]
+  );
+
+  React.useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  if (state.status === 'loading') {
+    return (
+      <div className="space-y-6">
+        <LoadingSkeleton variant="dashboard" />
+      </div>
+    );
+  }
+
+  if (state.status === 'unconfigured') {
+    return (
+      <div className="mx-auto max-w-2xl py-8">
+        <Alert variant="warning" title="Backend configuration needed">
+          <p>{state.message}</p>
+          {state.missingEnv && state.missingEnv.length > 0 ? (
+            <p className="mt-2 text-xs yw-font-mono">
+              Missing: {state.missingEnv.join(', ')}
+            </p>
+          ) : null}
+        </Alert>
+      </div>
+    );
+  }
+
+  if (state.status === 'unauthenticated') {
+    return (
+      <div className="mx-auto max-w-xl py-8">
+        <EmptyState
+          icon={<LockIcon size={24} />}
+          eyebrow="Creator Sign-In Required"
+          title="Sign in to manage this memory wall"
+          description={state.message}
+          action={
+            <Link
+              href={`/auth?next=${encodeURIComponent(`/w/${slug}/manage`)}`}
+              className={buttonClasses({ variant: 'primary' })}
+            >
+              Sign in with email link
+            </Link>
+          }
+          secondaryAction={
+            <Link
+              href={`/w/${slug}`}
+              className={buttonClasses({ variant: 'secondary' })}
+            >
+              View public wall
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  if (state.status === 'forbidden') {
+    return (
+      <div className="mx-auto max-w-xl py-8">
+        <EmptyState
+          icon={<ShieldIcon size={24} />}
+          eyebrow="Creator Access Only"
+          title="You do not have permission to manage this wall"
+          description={state.message}
+          action={
+            <Link
+              href="/dashboard"
+              className={buttonClasses({ variant: 'primary' })}
+            >
+              Go to my dashboard
+            </Link>
+          }
+          secondaryAction={
+            <Link
+              href={`/w/${slug}`}
+              className={buttonClasses({ variant: 'secondary' })}
+            >
+              Return to memory wall
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="mx-auto max-w-xl py-8 space-y-4">
+        <Alert variant="error" title="Could not load wall management">
+          {state.message}
+        </Alert>
+        <div className="flex gap-3">
+          <Button type="button" variant="primary" onClick={() => void loadAll()}>
+            Try again
+          </Button>
+          <Link
+            href="/dashboard"
+            className={buttonClasses({ variant: 'secondary' })}
+          >
+            Back to dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const { wall, invites, contributions, reports } = state;
+  const pendingCount = contributions.filter(
+    (c) => c.moderation_status === 'pending'
+  ).length;
+  const openReportsCount = reports.filter((r) => r.status === 'open').length;
+
+  const refreshWallData = async () => {
+    await loadAll(wall.id);
+  };
+
+  return (
+    <div className="space-y-6 pb-12">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--yw-accent)] hover:underline"
+        >
+          <ArrowLeftIcon size={15} />
+          <span>Back to all walls</span>
+        </Link>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/w/${wall.random_slug}`}
+            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+          >
+            <ExternalLinkIcon size={14} />
+            <span>View Wall</span>
+          </Link>
+          <Link
+            href={`/w/${wall.random_slug}/contribute`}
+            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+          >
+            <AddIcon size={14} />
+            <span>Add a Note</span>
+          </Link>
+          <Link
+            href={`/w/${wall.random_slug}/poster`}
+            className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+          >
+            <PrintIcon size={14} />
+            <span>Keepsake Poster</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Wall Management Summary Card */}
+      <Card variant="elevated" padding="md" className="space-y-4">
+        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="yw-eyebrow">Creator Management Console</p>
+              <Badge variant={wall.status === 'active' ? 'published' : 'closed'}>
+                {wall.status === 'active' ? 'Accepting notes' : wall.status}
+              </Badge>
+              {wall.has_pin ? (
+                <Badge variant="neutral" icon={<LockIcon size={12} />}>
+                  PIN enabled
+                </Badge>
+              ) : null}
+              {wall.approval_mode === 'creator_approval' ? (
+                <Badge variant="pending">Approval required</Badge>
+              ) : null}
+            </div>
+            <h1 className="yw-font-serif text-2xl sm:text-3xl font-semibold text-[var(--yw-ink)]">
+              {getWallDisplayTitle(wall)}
+            </h1>
+            <p className="text-sm text-[var(--yw-ink-muted)]">
+              For <strong className="font-semibold text-[var(--yw-ink)]">{wall.recipient_display_name}</strong>
+            </p>
+          </div>
+
+          <dl className="grid grid-cols-3 gap-3 shrink-0">
+            <div className="rounded-[var(--yw-radius-md)] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3.5 py-2 text-center">
+              <dt className="text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[var(--yw-ink-muted)]">
+                Published
+              </dt>
+              <dd className="yw-font-serif text-xl font-semibold text-[var(--yw-ink)] tabular-nums">
+                {wall.published_count}
+              </dd>
+            </div>
+            <div className="rounded-[var(--yw-radius-md)] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3.5 py-2 text-center">
+              <dt className="text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[var(--yw-ink-muted)]">
+                Pending
+              </dt>
+              <dd className="yw-font-serif text-xl font-semibold text-[var(--yw-ink)] tabular-nums">
+                {pendingCount}
+              </dd>
+            </div>
+            <div className="rounded-[var(--yw-radius-md)] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3.5 py-2 text-center">
+              <dt className="text-[0.68rem] font-medium uppercase tracking-[0.1em] text-[var(--yw-ink-muted)]">
+                Open Reports
+              </dt>
+              <dd className="yw-font-serif text-xl font-semibold text-[var(--yw-ink)] tabular-nums">
+                {openReportsCount}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </Card>
+
+      {/* Four Management Tabs */}
+      <Tabs
+        value={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="Wall management sections"
+        variant="underline"
+        items={[
+          {
+            id: 'moderation',
+            label: 'Contributions & Moderation',
+            icon: <WallGridIcon size={15} />,
+            badge: pendingCount > 0 ? `${pendingCount} pending` : contributions.length,
+            content: (
+              <ModerationTab
+                wallId={wall.id}
+                contributions={contributions}
+                onChanged={refreshWallData}
+              />
+            ),
+          },
+          {
+            id: 'reports',
+            label: 'Reports',
+            icon: <FlagIcon size={15} />,
+            badge: openReportsCount > 0 ? openReportsCount : undefined,
+            content: (
+              <ReportsTab
+                wallId={wall.id}
+                reports={reports}
+                onChanged={refreshWallData}
+              />
+            ),
+          },
+          {
+            id: 'settings',
+            label: 'Wall Settings & Privacy',
+            icon: <SlidersIcon size={15} />,
+            content: (
+              <SettingsTab
+                wall={wall}
+                onUpdated={(updated) => {
+                  setState((prev) =>
+                    prev.status === 'ready' ? { ...prev, wall: updated } : prev
+                  );
+                }}
+              />
+            ),
+          },
+          {
+            id: 'share',
+            label: 'Share, Links & Danger Zone',
+            icon: <ShareIcon size={15} />,
+            content: (
+              <ShareDangerTab
+                wall={wall}
+                invites={invites}
+                onWallUpdated={(updated, slugChanged) => {
+                  setState((prev) =>
+                    prev.status === 'ready' ? { ...prev, wall: updated } : prev
+                  );
+                  if (slugChanged && updated.random_slug !== slug) {
+                    router.replace(`/w/${updated.random_slug}/manage`);
+                  }
+                }}
+                onInvitesChanged={refreshWallData}
+                onWallDeleted={() => {
+                  router.push('/dashboard');
+                }}
+              />
+            ),
+          },
+        ]}
+      />
+    </div>
+  );
+}

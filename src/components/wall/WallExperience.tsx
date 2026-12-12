@@ -1,0 +1,1078 @@
+'use client';
+
+import * as React from 'react';
+import Link from 'next/link';
+import {
+  AddIcon,
+  ArrowRightIcon,
+  CalendarIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  ConstellationIcon,
+  EmptyWallIllustration,
+  ListIcon,
+  LockIcon,
+  PrintIcon,
+  ShareIcon,
+  SlidersIcon,
+  SparkIcon,
+  SurpriseRevealIllustration,
+  TreeIcon,
+  UnlockIcon,
+  WallGridIcon,
+} from '@/components/artwork';
+import {
+  Alert,
+  Button,
+  buttonClasses,
+  Card,
+  EmptyState,
+  Modal,
+} from '@/components/ui';
+import { KeepsakePosterView } from '@/components/poster';
+import { MEMORY_YEAR, WISH_YEAR } from '@/config/brand';
+import type {
+  LayoutKey,
+  PublicContributionDTO,
+  PublicMediaDTO,
+  PublicWallDTO,
+  WallAccessResponse,
+  WallViewMode,
+} from '@/types/yearwoven';
+import { AccessibleListView } from './AccessibleListView';
+import { CuteWallStage, GIFTS_PER_STAGE_PAGE } from './CuteWallStage';
+import { DemoGiftModal } from './DemoGiftModal';
+import { GiftUnwrapModal } from './GiftUnwrapModal';
+import { PhotoLightbox, type PhotoLightboxState } from './PhotoLightbox';
+import { PinGate } from './PinGate';
+import { ReportContributionModal } from './ReportContributionModal';
+import { RewindTimeline } from './RewindTimeline';
+import { ShareWallModal } from './ShareWallModal';
+import { SurpriseRevealBanner } from './SurpriseRevealBanner';
+import { TinyPlansPanel } from './TinyPlansPanel';
+import { WallFilterBar } from './WallFilterBar';
+import {
+  computeMonthlyCounts,
+  formatDisplayDateTime,
+  FROSTED_PINE_MODAL_CLASS,
+  getCountdownParts,
+  getWallDisplayTitle,
+  INITIAL_WALL_FILTERS,
+  matchesWallFilters,
+  type WallFilterState,
+} from './wall-utils';
+
+export interface WallExperienceProps {
+  data?: WallAccessResponse;
+  wall?: PublicWallDTO;
+  contributions?: PublicContributionDTO[];
+  isSample?: boolean;
+  /** Initial sample perspective when isSample is true ('friend' = sealed notes, 'owner' = unwrap all) */
+  initialSampleMode?: 'friend' | 'owner';
+  onRefresh?: () => void | Promise<void>;
+  initialViewMode?: WallViewMode;
+  applyTheme?: boolean;
+}
+
+const SCENE_SWITCHER: ReadonlyArray<{
+  id: LayoutKey;
+  label: string;
+  Icon: React.ComponentType<{ size?: number }>;
+}> = [
+  { id: 'memory_wall', label: 'Wall', Icon: WallGridIcon },
+  { id: 'wish_tree', label: 'Tree', Icon: TreeIcon },
+  { id: 'constellation', label: 'House', Icon: ConstellationIcon },
+];
+
+function UnrevealedWallView({
+  recipientName,
+  wallTitle,
+  revealAt,
+  isAcceptingContributions,
+  slug,
+}: {
+  recipientName: string;
+  wallTitle: string;
+  revealAt: string | null;
+  isAcceptingContributions: boolean;
+  slug: string;
+}) {
+  const [nowMs, setNowMs] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    if (!revealAt) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [revealAt]);
+
+  const ready = nowMs !== null;
+  const countdown = getCountdownParts(revealAt, nowMs);
+  const formattedDate = formatDisplayDateTime(revealAt);
+  const hasValidReveal = Boolean(revealAt && Number.isFinite(Date.parse(revealAt)));
+  const showCountdown = hasValidReveal && (!ready || !countdown.isPast);
+
+  return (
+    <div className="px-4 pt-20 pb-8">
+      <Card
+        variant="elevated"
+        padding="md"
+        className="text-center space-y-5 bg-[#12332d]/90 border-white/15 text-[#f5f8f4]"
+      >
+        <div className="mx-auto max-w-[190px]">
+          <SurpriseRevealIllustration
+            title={`Sealed keepsake waiting to open for ${recipientName}`}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#d2b579]">
+            Sealed Surprise Reveal
+          </p>
+          <h1 className="yw-font-display text-2xl font-semibold text-[#f5f8f4]">
+            {wallTitle}
+          </h1>
+          <p className="text-sm text-[#c2d4cd] leading-relaxed">
+            Sweet {MEMORY_YEAR} memories and {WISH_YEAR} wishes are waiting for{' '}
+            <strong className="font-semibold text-[#f5f8f4]">{recipientName}</strong>.
+            Every gift stays wrapped until the countdown finishes.
+          </p>
+        </div>
+
+        {showCountdown ? (
+          <div className="rounded-[20px] border border-[#d2b579]/45 bg-[#0b2522]/75 p-4 space-y-2.5">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#d2b579]">
+              <ClockIcon size={13} />
+              <span>Unlocks in</span>
+            </p>
+            <div className="grid grid-cols-4 gap-2" aria-live="polite">
+              {[
+                { label: 'Days', value: countdown.days },
+                { label: 'Hours', value: countdown.hours },
+                { label: 'Mins', value: countdown.minutes },
+                { label: 'Secs', value: countdown.seconds },
+              ].map((unit) => (
+                <div
+                  key={unit.label}
+                  className="rounded-[14px] bg-white/10 border border-white/15 py-2 px-1"
+                >
+                  <p className="yw-font-display text-lg font-semibold text-[#f5f8f4] tabular-nums">
+                    {ready ? String(unit.value).padStart(2, '0') : '--'}
+                  </p>
+                  <p className="text-[0.62rem] uppercase tracking-[0.08em] text-[#c2d4cd]">
+                    {unit.label}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {formattedDate ? (
+              <p className="inline-flex items-center gap-1.5 text-xs text-[#c2d4cd]">
+                <CalendarIcon size={12} />
+                <span>Opens {formattedDate}</span>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {isAcceptingContributions ? (
+          <Link
+            href={`/w/${slug}/contribute`}
+            className={buttonClasses({ variant: 'primary', size: 'md', fullWidth: true })}
+          >
+            <span>Hang a gift for {recipientName}</span>
+            <ArrowRightIcon size={16} />
+          </Link>
+        ) : null}
+      </Card>
+    </div>
+  );
+}
+
+export function WallExperience({
+  data,
+  wall: wallProp,
+  contributions: contributionsProp,
+  isSample = false,
+  initialSampleMode = 'friend',
+  onRefresh,
+  initialViewMode,
+  applyTheme = false,
+}: WallExperienceProps) {
+  const resolvedData: WallAccessResponse | null = React.useMemo(() => {
+    if (data) return data;
+    if (!wallProp) return null;
+    const list = contributionsProp ?? [];
+    return {
+      access: 'ok',
+      requiresPin: false,
+      isCreator: false,
+      isRecipientRevealView: false,
+      isRevealed: wallProp.is_revealed,
+      revealAt: wallProp.reveal_at,
+      wall: wallProp,
+      contributions: list,
+      counts: {
+        total: list.length,
+        memories: list.filter((c) => Boolean(c.memory_text)).length,
+        wishes: list.filter((c) => Boolean(c.wish_text)).length,
+        plans: list.filter((c) => Boolean(c.shared_plan_text)).length,
+        openWhen: list.filter((c) => Boolean(c.open_when_prompt)).length,
+        photos: list.reduce((sum, c) => sum + (c.media?.length ?? 0), 0),
+      },
+    };
+  }, [data, wallProp, contributionsProp]);
+
+  const wall = resolvedData?.wall ?? null;
+
+  // Interactive Sample Playground state
+  const [sampleMode, setSampleMode] = React.useState<'friend' | 'owner'>(
+    initialSampleMode
+  );
+  const [demoGifts, setDemoGifts] = React.useState<PublicContributionDTO[]>([]);
+  const [demoModalOpen, setDemoModalOpen] = React.useState(false);
+  const [demoToast, setDemoToast] = React.useState<string | null>(null);
+
+  const rawContributions = React.useMemo(() => {
+    const base = resolvedData?.contributions ?? [];
+    if (!isSample) return base;
+    return [...demoGifts, ...base];
+  }, [resolvedData, isSample, demoGifts]);
+
+  const contributions = React.useMemo(() => {
+    if (!isSample || sampleMode === 'owner') return rawContributions;
+    return rawContributions.map((item) => ({
+      ...item,
+      is_sealed: true,
+      memory_text: null,
+      wish_text: null,
+      shared_plan_text: null,
+      open_when_prompt: null,
+      open_when_text: null,
+      open_when_reveal_at: null,
+      media: [],
+    }));
+  }, [rawContributions, isSample, sampleMode]);
+
+  const [sceneLayout, setSceneLayout] = React.useState<LayoutKey>(
+    initialViewMode && initialViewMode !== 'list'
+      ? initialViewMode
+      : wall?.layout_key ?? 'wish_tree'
+  );
+  const [stagePage, setStagePage] = React.useState(0);
+  const [filters, setFilters] = React.useState<WallFilterState>(INITIAL_WALL_FILTERS);
+  const [rewindDrawerOpen, setRewindDrawerOpen] = React.useState(
+    initialViewMode === 'list'
+  );
+  const [selectedGiftId, setSelectedGiftId] = React.useState<string | null>(null);
+  const [lightboxState, setLightboxState] = React.useState<PhotoLightboxState | null>(null);
+  const [reportingContribution, setReportingContribution] =
+    React.useState<PublicContributionDTO | null>(null);
+  const [shareOpen, setShareOpen] = React.useState(false);
+  const [ownerToolsOpen, setOwnerToolsOpen] = React.useState(false);
+  const [samplePosterOpen, setSamplePosterOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!initialViewMode && wall?.layout_key) {
+      setSceneLayout(wall.layout_key);
+    }
+  }, [wall?.id, wall?.layout_key, initialViewMode]);
+
+  const monthlyCounts = React.useMemo(
+    () => computeMonthlyCounts(contributions),
+    [contributions]
+  );
+
+  const filteredContributions = React.useMemo(
+    () => contributions.filter((item) => matchesWallFilters(item, filters)),
+    [contributions, filters]
+  );
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredContributions.length / GIFTS_PER_STAGE_PAGE)
+  );
+  const safePage = Math.max(0, Math.min(stagePage, totalPages - 1));
+
+  React.useEffect(() => {
+    if (stagePage > totalPages - 1) {
+      setStagePage(Math.max(0, totalPages - 1));
+    }
+  }, [stagePage, totalPages]);
+
+  const selectedIndex = React.useMemo(() => {
+    if (!selectedGiftId) return -1;
+    return filteredContributions.findIndex((c) => c.id === selectedGiftId);
+  }, [filteredContributions, selectedGiftId]);
+
+  const selectedContribution =
+    selectedIndex >= 0 ? filteredContributions[selectedIndex] : null;
+
+  const hasAnyUnsealed = React.useMemo(
+    () => contributions.some((c) => !c.is_sealed),
+    [contributions]
+  );
+
+  const handleOpenLightbox = React.useCallback(
+    (media: PublicMediaDTO[], startIndex: number, authorLabel: string) => {
+      setLightboxState({ media, index: startIndex, authorLabel });
+    },
+    []
+  );
+
+  const wrapPine = (content: React.ReactNode) => {
+    if (!applyTheme) {
+      return (
+        <div className="flex-1 flex flex-col w-full text-[#f5f8f4]">
+          {content}
+        </div>
+      );
+    }
+    return (
+      <div className="yw-pine-canvas flex-1 flex flex-col w-full rounded-[28px] overflow-hidden text-[#f5f8f4]">
+        {content}
+      </div>
+    );
+  };
+
+  if (!resolvedData || !wall || resolvedData.access === 'not_found') {
+    return wrapPine(
+      <div className="px-4 pt-20 pb-8">
+        <EmptyState
+          illustration={<EmptyWallIllustration title="Memory wall not found" />}
+          eyebrow="Wall Not Found"
+          title="We could not find this memory wall"
+          description={
+            resolvedData?.message ||
+            'This link may be misspelled, refreshed by the owner, or deleted.'
+          }
+          action={
+            <Link href="/" className={buttonClasses({ variant: 'primary' })}>
+              Return to Deco My Wall
+            </Link>
+          }
+          secondaryAction={
+            <Link href="/sample" className={buttonClasses({ variant: 'glass' })}>
+              Try sample wall
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const wallTitle = getWallDisplayTitle(wall);
+
+  if (resolvedData.access === 'requires_pin' || resolvedData.requiresPin) {
+    return wrapPine(
+      <div className="px-4 pt-16 pb-8">
+        <PinGate
+          slug={wall.random_slug}
+          recipientName={wall.recipient_display_name}
+          wallTitle={wallTitle}
+          onUnlocked={async () => {
+            if (onRefresh) {
+              await onRefresh();
+            } else {
+              window.location.reload();
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (resolvedData.access === 'creator_only') {
+    return wrapPine(
+      <div className="px-4 pt-20 pb-8">
+        <EmptyState
+          icon={<LockIcon size={24} />}
+          eyebrow="Owner-Only Wall"
+          title={`${wallTitle} is tucked away privately`}
+          description={
+            resolvedData.message ||
+            'The owner set this wall to Creator Only while setting up or reviewing notes.'
+          }
+          action={
+            <Link href="/auth" className={buttonClasses({ variant: 'primary' })}>
+              Owner sign in
+            </Link>
+          }
+          secondaryAction={
+            wall.is_accepting_contributions ? (
+              <Link
+                href={`/w/${wall.random_slug}/contribute`}
+                className={buttonClasses({ variant: 'glass' })}
+              >
+                Hang a gift
+              </Link>
+            ) : undefined
+          }
+        />
+      </div>
+    );
+  }
+
+  if (resolvedData.access === 'unrevealed') {
+    return wrapPine(
+      <UnrevealedWallView
+        recipientName={wall.recipient_display_name}
+        wallTitle={wallTitle}
+        revealAt={resolvedData.revealAt ?? wall.reveal_at}
+        isAcceptingContributions={wall.is_accepting_contributions}
+        slug={wall.random_slug}
+      />
+    );
+  }
+
+  if (resolvedData.access === 'closed' && contributions.length === 0) {
+    return wrapPine(
+      <div className="px-4 pt-20 pb-8">
+        <EmptyState
+          illustration={<EmptyWallIllustration title="Wall archived or closed" />}
+          eyebrow="Wall Closed"
+          title={`${wallTitle} is no longer open`}
+          description={
+            resolvedData.message ||
+            'This memory wall has been closed or archived by its owner.'
+          }
+          action={
+            <Link href="/" className={buttonClasses({ variant: 'glass' })}>
+              Back to Deco My Wall
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const effectiveIsOwner = isSample ? sampleMode === 'owner' : resolvedData.isCreator;
+  const hasActiveFilter =
+    filters.month !== 'all' ||
+    filters.contentType !== 'all' ||
+    filters.search.trim().length > 0;
+
+  return wrapPine(
+    <div
+      className={[
+        'flex-1 flex flex-col justify-between min-h-[100dvh]',
+        applyTheme ? 'pt-6 pb-6' : 'pt-[72px] pb-6',
+      ].join(' ')}
+    >
+      {/* Clean DecoMyTree Top Overlay */}
+      <header className="px-4 text-center space-y-2.5 z-20">
+        {isSample ? (
+          <div className="flex justify-center">
+            <div
+              role="group"
+              aria-label="Switch sample wall perspective"
+              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/35 p-1 backdrop-blur-md"
+            >
+              <button
+                type="button"
+                aria-pressed={sampleMode === 'friend'}
+                onClick={() => {
+                  setSampleMode('friend');
+                  setFilters((prev) =>
+                    prev.contentType === 'all' ? prev : { ...prev, contentType: 'all' }
+                  );
+                }}
+                className={[
+                  'inline-flex items-center gap-1 rounded-full px-3 py-1 text-[0.72rem] font-semibold transition-all',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]',
+                  sampleMode === 'friend'
+                    ? 'bg-[#c74449] text-white shadow-sm'
+                    : 'text-[#c2d4cd] hover:text-white',
+                ].join(' ')}
+              >
+                <LockIcon size={11} />
+                <span>Friend View</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={sampleMode === 'owner'}
+                onClick={() => setSampleMode('owner')}
+                className={[
+                  'inline-flex items-center gap-1 rounded-full px-3 py-1 text-[0.72rem] font-semibold transition-all',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]',
+                  sampleMode === 'owner'
+                    ? 'bg-[#d2b579] text-[#17221d] shadow-sm'
+                    : 'text-[#c2d4cd] hover:text-white',
+                ].join(' ')}
+              >
+                <UnlockIcon size={11} />
+                <span>Owner View</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="space-y-1">
+          <h1 className="yw-font-display text-[1.65rem] sm:text-[1.85rem] font-semibold tracking-tight text-[#f5f8f4] leading-tight">
+            {wall.title?.trim() || `${wall.recipient_display_name}'s ${MEMORY_YEAR}`}
+          </h1>
+
+          {/* Compact gift count & direct page-jump row */}
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[#c2d4cd]">
+            <span className="font-semibold text-[#f5f8f4] tabular-nums">
+              {filteredContributions.length}{' '}
+              {filteredContributions.length === 1 ? 'gift' : 'gifts'}
+            </span>
+
+            {totalPages > 1 ? (
+              <>
+                <span aria-hidden="true" className="opacity-50">
+                  &middot;
+                </span>
+                <label htmlFor="wall-page-jump" className="inline-flex items-center gap-1.5">
+                  <span>Page</span>
+                  <select
+                    id="wall-page-jump"
+                    name="pageJump"
+                    aria-label="Jump to gift page"
+                    value={safePage}
+                    onChange={(e) => setStagePage(Number(e.target.value))}
+                    className="[color-scheme:dark] rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-xs font-semibold text-[#f5f8f4] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+                  >
+                    {Array.from({ length: totalPages }, (_, idx) => (
+                      <option
+                        key={idx}
+                        value={idx}
+                        className="bg-[#0b2522] text-[#f5f8f4]"
+                      >
+                        {idx + 1}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="tabular-nums">of {totalPages}</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setStagePage((safePage + 1) % totalPages)}
+                  aria-label="Next page of gifts"
+                  className="inline-flex items-center text-[#d2b579] hover:text-[#f5f8f4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] rounded-full p-0.5"
+                >
+                  <ArrowRightIcon size={13} />
+                </button>
+              </>
+            ) : wall.visibility_mode === 'gifts_only' ? (
+              <>
+                <span aria-hidden="true" className="opacity-50">
+                  &middot;
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#d2b579]">
+                  {effectiveIsOwner ? <UnlockIcon size={11} /> : <LockIcon size={11} />}
+                  <span>
+                    {effectiveIsOwner
+                      ? 'Tap any gift to unwrap'
+                      : `Secret notes for ${wall.recipient_display_name}`}
+                  </span>
+                </span>
+              </>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Compact frosted 3-scene switcher pills (Wall | Tree | House) + quick List button */}
+        <div className="flex items-center justify-center gap-1.5 pt-0.5">
+          <div
+            role="group"
+            aria-label="Switch scene style"
+            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/30 p-1 backdrop-blur-md"
+          >
+            {SCENE_SWITCHER.map(({ id, label, Icon }) => {
+              const active = sceneLayout === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSceneLayout(id)}
+                  className={[
+                    'inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]',
+                    active
+                      ? 'bg-white/20 text-[#f5f8f4] border border-[#d2b579]/70 shadow-xs'
+                      : 'text-[#c2d4cd] hover:text-white border border-transparent',
+                  ].join(' ')}
+                >
+                  <Icon size={12} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setRewindDrawerOpen(true)}
+            aria-label="Open accessible list and 2026 Rewind"
+            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/30 px-2.5 py-1.5 text-xs font-semibold text-[#c2d4cd] hover:text-white hover:border-[#d2b579]/60 backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+          >
+            <ListIcon size={12} />
+            <span>List</span>
+          </button>
+        </div>
+
+        {demoToast ? (
+          <div className="text-left pt-1">
+            <Alert
+              variant="success"
+              title="Demo gift hung!"
+              onDismiss={() => setDemoToast(null)}
+            >
+              {demoToast}
+            </Alert>
+          </div>
+        ) : null}
+
+        {hasActiveFilter ? (
+          <div className="flex items-center justify-center gap-2 pt-0.5">
+            <span className="text-[0.72rem] text-[#d2b579]">
+              Filtered view active ({filteredContributions.length} of {contributions.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setFilters(INITIAL_WALL_FILTERS)}
+              className="text-[0.72rem] font-semibold text-[#f5f8f4] underline underline-offset-2"
+            >
+              Reset
+            </button>
+          </div>
+        ) : null}
+      </header>
+
+      {/* Optional compact Surprise Reveal Banner */}
+      {resolvedData.revealAt || wall.reveal_at ? (
+        <div className="px-4 pt-2 z-20">
+          <SurpriseRevealBanner
+            recipientName={wall.recipient_display_name}
+            revealAt={resolvedData.revealAt ?? wall.reveal_at}
+            isRevealed={resolvedData.isRevealed}
+            isCreator={resolvedData.isCreator}
+            isRecipientRevealView={resolvedData.isRecipientRevealView}
+            visibilityMode={wall.visibility_mode}
+          />
+        </div>
+      ) : null}
+
+      {/* Full-Bleed Center 3D Scene Stage (12 Hanging Free Shining Gifts / Page) */}
+      <div className="relative my-auto py-1">
+        <CuteWallStage
+          layoutKey={sceneLayout}
+          topperKey={wall.topper_key ?? 'star'}
+          recipientName={wall.recipient_display_name}
+          contributions={filteredContributions}
+          selectedId={selectedGiftId}
+          page={safePage}
+          onPageChange={setStagePage}
+          onSelectGift={(gift) => setSelectedGiftId(gift.id)}
+          emptyAction={
+            hasActiveFilter ? (
+              <Button
+                type="button"
+                variant="glass"
+                size="sm"
+                onClick={() => setFilters(INITIAL_WALL_FILTERS)}
+              >
+                Show all gifts
+              </Button>
+            ) : isSample ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => setDemoModalOpen(true)}
+              >
+                Hang a free gift
+              </Button>
+            ) : wall.is_accepting_contributions ? (
+              <Link
+                href={`/w/${wall.random_slug}/contribute`}
+                className={buttonClasses({ variant: 'primary', size: 'sm' })}
+              >
+                Hang the first gift
+              </Link>
+            ) : undefined
+          }
+        />
+      </div>
+
+      {/* Clean DecoMyTree Floating Bottom Actions */}
+      <footer className="px-4 pt-2 pb-1 space-y-2.5 text-center z-20">
+        {resolvedData.isCreator && !isSample ? (
+          <>
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              fullWidth
+              rightIcon={<ArrowRightIcon size={17} />}
+              onClick={() => setShareOpen(true)}
+              className="yw-cta-breathe"
+            >
+              Share my wall
+            </Button>
+
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setOwnerToolsOpen(true)}
+                className="font-semibold text-[#f5f8f4] underline underline-offset-4 hover:text-[#d2b579] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] rounded"
+              >
+                Manage &amp; Poster
+              </button>
+              <span aria-hidden="true" className="text-white/30">
+                &middot;
+              </span>
+              <button
+                type="button"
+                onClick={() => setRewindDrawerOpen(true)}
+                className="inline-flex items-center gap-1 font-medium text-[#c2d4cd] hover:text-[#f5f8f4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] rounded"
+              >
+                <span>{MEMORY_YEAR} Rewind &amp; List</span>
+                <ChevronDownIcon size={13} />
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            {isSample ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="lg"
+                fullWidth
+                rightIcon={<ArrowRightIcon size={17} />}
+                onClick={() => setDemoModalOpen(true)}
+                className="yw-cta-breathe"
+              >
+                Hang a gift
+              </Button>
+            ) : wall.is_accepting_contributions ? (
+              <Link
+                href={`/w/${wall.random_slug}/contribute`}
+                className={buttonClasses({
+                  variant: 'primary',
+                  size: 'lg',
+                  fullWidth: true,
+                  className: 'yw-cta-breathe',
+                })}
+              >
+                <span>Hang a gift</span>
+                <ArrowRightIcon size={17} />
+              </Link>
+            ) : (
+              <p className="text-xs font-medium text-[#c2d4cd]">
+                Submissions on this wall are currently closed.
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
+              <Link
+                href="/create"
+                className="font-semibold text-[#f5f8f4] underline underline-offset-4 hover:text-[#d2b579] transition-colors"
+              >
+                Deco my own wall
+              </Link>
+              <span aria-hidden="true" className="text-white/30">
+                &middot;
+              </span>
+              <button
+                type="button"
+                onClick={() => setRewindDrawerOpen(true)}
+                className="inline-flex items-center gap-1 font-medium text-[#c2d4cd] hover:text-[#f5f8f4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] rounded"
+              >
+                <span>{MEMORY_YEAR} Rewind &amp; Accessible List</span>
+                <ChevronDownIcon size={13} />
+              </button>
+            </div>
+          </>
+        )}
+      </footer>
+
+      {/* Gift Unwrap / Frosted Dark-Pine Lock Modal */}
+      <GiftUnwrapModal
+        contribution={selectedContribution}
+        recipientName={wall.recipient_display_name}
+        slug={wall.random_slug}
+        revealAt={resolvedData.revealAt ?? wall.reveal_at}
+        isCreator={resolvedData.isCreator && !isSample}
+        isSample={isSample}
+        isAcceptingContributions={wall.is_accepting_contributions}
+        currentIndex={selectedIndex}
+        totalCount={filteredContributions.length}
+        onClose={() => setSelectedGiftId(null)}
+        onSelectPrev={() => {
+          if (filteredContributions.length <= 1) return;
+          const baseIdx = selectedIndex >= 0 ? selectedIndex : 0;
+          const prevIdx =
+            (baseIdx - 1 + filteredContributions.length) %
+            filteredContributions.length;
+          setSelectedGiftId(filteredContributions[prevIdx].id);
+          setStagePage(Math.floor(prevIdx / GIFTS_PER_STAGE_PAGE));
+        }}
+        onSelectNext={() => {
+          if (filteredContributions.length <= 1) return;
+          const baseIdx = selectedIndex >= 0 ? selectedIndex : 0;
+          const nextIdx = (baseIdx + 1) % filteredContributions.length;
+          setSelectedGiftId(filteredContributions[nextIdx].id);
+          setStagePage(Math.floor(nextIdx / GIFTS_PER_STAGE_PAGE));
+        }}
+        onOpenLightbox={handleOpenLightbox}
+        onReport={setReportingContribution}
+        onHangDemoGift={isSample ? () => setDemoModalOpen(true) : undefined}
+      />
+
+      {/* 2026 Rewind, Search/Filter, Tiny Plans & Accessible List Drawer */}
+      <Modal
+        open={rewindDrawerOpen}
+        onClose={() => setRewindDrawerOpen(false)}
+        title={`${MEMORY_YEAR} Rewind & Gift List`}
+        description={`Browse ${wall.recipient_display_name}'s gifts month by month or read them in accessible list order.`}
+        size="md"
+        className={FROSTED_PINE_MODAL_CLASS}
+        footer={
+          <div className="flex items-center justify-between gap-2 w-full">
+            {isSample ? (
+              <Button
+                type="button"
+                variant="glass"
+                size="sm"
+                leftIcon={<PrintIcon size={14} />}
+                onClick={() => {
+                  setRewindDrawerOpen(false);
+                  setSamplePosterOpen(true);
+                }}
+              >
+                Keepsake Poster
+              </Button>
+            ) : effectiveIsOwner || wall.visibility_mode === 'link_can_view' ? (
+              <Link
+                href={`/w/${wall.random_slug}/poster`}
+                className={buttonClasses({ variant: 'glass', size: 'sm' })}
+              >
+                <PrintIcon size={14} />
+                <span>Keepsake Poster</span>
+              </Link>
+            ) : (
+              <div />
+            )}
+
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => setRewindDrawerOpen(false)}
+            >
+              Back to scene
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {contributions.length > 0 ? (
+            <>
+              <RewindTimeline
+                monthlyCounts={monthlyCounts}
+                selectedMonth={filters.month}
+                onSelectMonth={(month) => {
+                  setFilters((prev) => ({ ...prev, month }));
+                  setStagePage(0);
+                }}
+                totalCount={contributions.length}
+              />
+
+              <WallFilterBar
+                filters={filters}
+                onChange={(next) => {
+                  setFilters(next);
+                  setStagePage(0);
+                }}
+                totalCount={contributions.length}
+                filteredCount={filteredContributions.length}
+                allowContentFilter={hasAnyUnsealed}
+              />
+            </>
+          ) : null}
+
+          {hasAnyUnsealed ? (
+            <TinyPlansPanel
+              contributions={contributions}
+              recipientName={wall.recipient_display_name}
+            />
+          ) : null}
+
+          {filteredContributions.length > 0 ? (
+            <AccessibleListView
+              contributions={filteredContributions}
+              recipientName={wall.recipient_display_name}
+              onOpenLightbox={handleOpenLightbox}
+              onReport={setReportingContribution}
+              onSelectGift={(item) => {
+                setRewindDrawerOpen(false);
+                setSelectedGiftId(item.id);
+              }}
+            />
+          ) : (
+            <EmptyState
+              eyebrow="No Matches"
+              title="No gifts match these filters"
+              description="Clear your month or keyword filter to see all hanging gifts."
+              action={
+                <Button
+                  type="button"
+                  variant="glass"
+                  size="sm"
+                  onClick={() => setFilters(INITIAL_WALL_FILTERS)}
+                >
+                  Reset filters
+                </Button>
+              }
+            />
+          )}
+        </div>
+      </Modal>
+
+      {/* Owner Tools Sheet (only for authenticated wall owner on live walls) */}
+      {resolvedData.isCreator && !isSample ? (
+        <Modal
+          open={ownerToolsOpen}
+          onClose={() => setOwnerToolsOpen(false)}
+          title="Manage & Keepsake Poster"
+          description={`Controls for ${wall.recipient_display_name}'s ${MEMORY_YEAR} wall.`}
+          size="sm"
+          className={FROSTED_PINE_MODAL_CLASS}
+        >
+          <div className="space-y-2.5">
+            <Link
+              href={`/w/${wall.random_slug}/manage`}
+              onClick={() => setOwnerToolsOpen(false)}
+              className={buttonClasses({
+                variant: 'primary',
+                size: 'md',
+                fullWidth: true,
+              })}
+            >
+              <SlidersIcon size={16} />
+              <span>Moderation &amp; Wall Settings</span>
+            </Link>
+
+            <Link
+              href={`/w/${wall.random_slug}/poster`}
+              onClick={() => setOwnerToolsOpen(false)}
+              className={buttonClasses({
+                variant: 'glass',
+                size: 'md',
+                fullWidth: true,
+              })}
+            >
+              <PrintIcon size={16} />
+              <span>Keepsake Poster &amp; SVG</span>
+            </Link>
+
+            <Button
+              type="button"
+              variant="glass"
+              size="md"
+              fullWidth
+              leftIcon={<ShareIcon size={16} />}
+              onClick={() => {
+                setOwnerToolsOpen(false);
+                setShareOpen(true);
+              }}
+            >
+              Share Link &amp; QR Code
+            </Button>
+
+            <Button
+              type="button"
+              variant="glass"
+              size="md"
+              fullWidth
+              leftIcon={<SparkIcon size={16} />}
+              onClick={() => {
+                setOwnerToolsOpen(false);
+                if (filteredContributions.length > 0) {
+                  setSelectedGiftId(filteredContributions[0].id);
+                } else {
+                  setRewindDrawerOpen(true);
+                }
+              }}
+            >
+              Unwrap Gifts
+            </Button>
+
+            <Link
+              href={`/w/${wall.random_slug}/contribute`}
+              onClick={() => setOwnerToolsOpen(false)}
+              className={buttonClasses({
+                variant: 'ghost',
+                size: 'md',
+                fullWidth: true,
+              })}
+            >
+              <AddIcon size={16} />
+              <span>Hang a Gift Myself</span>
+            </Link>
+          </div>
+        </Modal>
+      ) : null}
+
+      {/* Photo Lightbox, Report, Share, Demo Gift, and Sample Poster Modals */}
+      <PhotoLightbox
+        state={lightboxState}
+        onClose={() => setLightboxState(null)}
+        onNavigate={(nextIndex) =>
+          setLightboxState((prev) => (prev ? { ...prev, index: nextIndex } : null))
+        }
+      />
+
+      <ReportContributionModal
+        slug={wall.random_slug}
+        contribution={reportingContribution}
+        isSample={isSample}
+        onClose={() => setReportingContribution(null)}
+      />
+
+      {!isSample ? (
+        <ShareWallModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          wall={wall}
+        />
+      ) : (
+        <>
+          <DemoGiftModal
+            open={demoModalOpen}
+            recipientName={wall.recipient_display_name}
+            wallId={wall.id}
+            onClose={() => setDemoModalOpen(false)}
+            onAddGift={(newGift) => {
+              setDemoGifts((prev) => [newGift, ...prev]);
+              setStagePage(0);
+              setSampleMode('owner');
+              setDemoToast(
+                "Your free shining gift is now hanging on Page 1 of Maya's wall! Tap it to unwrap on your chosen stationery paper, or create your own wall to save for real."
+              );
+            }}
+          />
+
+          <Modal
+            open={samplePosterOpen}
+            onClose={() => setSamplePosterOpen(false)}
+            title="Keepsake Poster Preview"
+            description="See how any Yearwoven wall becomes a printable keepsake or vector SVG."
+            size="xl"
+          >
+            <KeepsakePosterView
+              wall={wall}
+              contributions={rawContributions}
+              isSample
+              hideBackLink
+            />
+          </Modal>
+        </>
+      )}
+    </div>
+  );
+}

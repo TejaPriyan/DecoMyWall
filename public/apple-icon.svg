@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180" fill="none">
+  <title>Yearwoven App Icon</title>
+  <defs>
+    <linearGradient id="yw-apple-bg" x1="12" y1="8" x2="168" y2="172" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2F4D" />
+      <stop offset="60%" stop-color="#162238" />
+      <stop offset="100%" stop-color="#1F4E46" />
+    </linearGradient>
+    <linearGradient id="yw-apple-gold" x1="40" y1="30" x2="140" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0D391" />
+      <stop offset="55%" stop-color="#D4A44C" />
+      <stop offset="100%" stop-color="#B07E2A" />
+    </linearGradient>
+    <radialGradient id="yw-apple-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(90 90) scale(70)">
+      <stop offset="0%" stop-color="#E8C67D" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#162238" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="180" height="180" rx="40" fill="url(#yw-apple-bg)" />
+  <rect width="180" height="180" rx="40" fill="url(#yw-apple-glow)" />
+  <rect x="14" y="14" width="152" height="152" rx="30" stroke="#D4A44C" stroke-opacity="0.45" stroke-width="2" />
+  <circle cx="90" cy="90" r="64" stroke="#FBF7F0" stroke-opacity="0.22" stroke-width="1.5" stroke-dasharray="4 6" />
+
+  <path
+    d="M90 36C108 36 121 48.5 121 66C121 84.5 103.5 90 90 90C76.5 90 59 95.5 59 114C59 131.5 72 144 90 144C108 144 121 131.5 121 114"
+    stroke="url(#yw-apple-gold)"
+    stroke-width="11"
+    stroke-linecap="round"
+  />
+  <path
+    d="M36 90C36 72 48.5 59 66 59C84.5 59 90 76.5 90 90C90 103.5 95.5 121 114 121C131.5 121 144 108 144 90C144 72 131.5 59 114 59"
+    stroke="#D97864"
+    stroke-width="11"
+    stroke-linecap="round"
+  />
+  <path
+    d="M90 62C92.4 77.6 102.4 87.6 118 90C102.4 92.4 92.4 102.4 90 118C87.6 102.4 77.6 92.4 62 90C77.6 87.6 87.6 77.6 90 62Z"
+    fill="#FBF7F0"
+  />
+  <circle cx="90" cy="90" r="6" fill="#D4A44C" />
+</svg>

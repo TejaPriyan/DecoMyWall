@@ -1,0 +1,75 @@
+# Yearwoven — Deco My Wall (Full Reference)
+
+> "The moments we made in 2026, the wishes we carry into 2027."
+
+Yearwoven (Deco My Wall) is an open-source Next.js 15 and Supabase application for collecting 2026 memories, 2027 wishes, tiny shared plans, time-locked Open-When notes, and photos inside cozy, private-link 3D scenes.
+
+---
+
+## Core Experience and Scenes
+
+Every wall owner can switch between three 3D-illustrated scenes, each displaying up to 12 hanging gifts per page with gentle reduced-motion-safe sway and sparkle animations:
+
+1. **Cozy Fairy Wall** (`memory_wall`): Three draped fairy-light garlands over a warm corkboard backdrop.
+2. **2026 Wish Tree** (`wish_tree`): Layered evergreen pyramid branches topped with your chosen ornament.
+3. **Cozy Gift House** (`constellation`): Snowy cozy cottage roofline, eaves, and windows adorned with hanging gifts.
+4. **Accessible List View** (`list`): Linear semantic reading view for screen readers and keyboard navigation.
+
+Every scene supports **6 free toppers** (`star`, `ribbon-bow`, `crescent`, `crown`, `sparkle-heart`, `snow-globe`) and **5 color moods** (`warm-paper`, `midnight-lantern`, `botanical-pine`, `coral-dusk`, `lavender-twilight`).
+
+---
+
+## 26 Free Hanging Gifts, 5 Fonts, and 5 Stationery Papers
+
+All personalization options are 100% free with zero paywalls or premium tiers:
+
+- **Shining Plushies and Treasures**: Crystal Bunny, Sparkle Bear, Golden Heart, Shooting Star, Fairy Light Jar, Velvet Choco Box, Plush Teddy, Mini Snowglobe, Ribbon Gift Box.
+- **Chocolates and Sweets**: Strawberry Chocolate, Truffle Box, Matcha Chocolate, Caramel Bonbon, Strawberry Cupcake, Cozy Hot Cocoa, Caramel Macaron, Swirl Lollipop.
+- **Letters, Photos, and Lights**: Love Letter, Mini Polaroid, Folded Note, Knitted Mitten, Paper Lantern, Crescent Moon, Wish Star, Botanical Sprig, Woven Medallion.
+- **5 Message Fonts**: Handwritten (`Caveat`), Sweet Rounded (`Fredoka`), Cozy Diary (`Patrick Hand`), Storybook (`Fraunces`), Neat and Clean (`Quicksand`).
+- **5 Stationery Letter Papers**: Cream Lined, Strawberry Polka, Mint Grid, Starry Night, Peach Gingham.
+
+---
+
+## Privacy Architecture and Access Modes
+
+### 1. Secret Notes Mode (`gifts_only`, Default)
+- Everyone with the unlisted wall link sees the decorated scene filling up with hanging chocolates, plushies, and sender labels (`"From Ari"` or `"Secret friend"`).
+- All message text (`memory_text`, `wish_text`, `shared_plan_text`, `open_when_prompt`, `open_when_text`) and photo attachments (`media`) are strictly redacted on the server (`is_sealed: true`) for non-owner visitors.
+- Only the authenticated wall owner (or a recipient holding a valid, unlocked `/reveal/*` link) unwraps and reads the notes and photos.
+
+### 2. Additional Creator Controls
+- **Visibility Options**: Secret Notes (`gifts_only`), Open Link (`link_can_view`), Creator Only (`creator_only`), or Scheduled Surprise Reveal (`recipient_reveal` with future `reveal_at` countdown).
+- **Moderation**: Choose immediate hanging or `creator_approval` review queue, hide/restore/delete notes, handle guest abuse reports, close submissions, or regenerate the wall's 192-bit cryptographic slug to revoke old links.
+- **Optional Wall PIN**: Rate-limited `scrypt`-hashed PIN verified into an `HttpOnly`, HMAC-signed cookie scoped strictly to a single wall slug.
+- **Per-Wall Isolation and 3-Wall Gift Sets**: Creators can launch 1 wall or a 3-wall gift set at once. Each wall receives a distinct UUID and 32-character cryptographic slug; all queries, foreign keys, and storage cleanup operations are strictly isolated per wall.
+
+---
+
+## Photo Security and Metadata Stripping
+
+- Contributors may attach up to **3 photos** (`image/jpeg`, `image/png`, `image/webp`, max **5 MB** each) when `allow_photos` is enabled.
+- Uploads undergo server-side binary magic-byte inspection (explicitly rejecting SVGs, GIFs, HTML, and spoofed extensions).
+- Every validated image is auto-oriented and re-encoded via `sharp` to strip **all EXIF, GPS location, camera model, IPTC, XMP, and ICC metadata**, producing display (max 1600px) and thumbnail (max 480px) variants.
+- Images are stored in a private Supabase Storage bucket (`wall-photos`, `public = false`) and delivered exclusively via short-lived 15-minute signed URLs after server authorization.
+
+---
+
+## Owner Sign-In vs. Zero-Account Guests
+
+- **Friends and Recipients**: Never need an account, email address, or phone number.
+- **Wall Creators**: Can start immediately with one-tap **Instant Guest** (`signInAnonymously`, upgradable later to Google or Email & Password), **Google OAuth**, **Email & Password**, or **Email Magic Link** via Supabase Auth.
+
+---
+
+## Public Routes and Indexing Policy
+
+- Publicly indexable routes:
+  - `/` — Landing experience, 3D scene switcher, 26-gift showcase, privacy summary, and FAQ.
+  - `/sample` — Interactive 14-gift sample wall with live Friend View vs. Owner View toggle and local demo gift hanging.
+  - `/privacy` — Plain-English privacy, storage, EXIF, and deletion guide.
+  - `/llms.txt` and `/llms-full.txt` — Structured summaries for AI assistants.
+- Strictly private / `noindex, nofollow` routes (disallowed in `/robots.txt` and omitted from `/sitemap.xml`):
+  - Personal walls and sub-routes (`/w/*`)
+  - Recipient surprise reveals (`/reveal/*`)
+  - Creator dashboard (`/dashboard`), wall creation wizard (`/create`), authentication (`/auth`), and API routes (`/api/*`)

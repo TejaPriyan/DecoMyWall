@@ -1,0 +1,191 @@
+'use client';
+
+import * as React from 'react';
+import { ExternalLinkIcon, ShareIcon } from '@/components/artwork';
+import {
+  Alert,
+  Button,
+  CopyButton,
+  Modal,
+  QRCodeCard,
+} from '@/components/ui';
+import { contributorInvite, recipientReveal } from '@/config/brand';
+import type { PublicWallDTO } from '@/types/yearwoven';
+import { buildWallAbsoluteUrl } from './wall-utils';
+
+export interface ShareWallModalProps {
+  open: boolean;
+  onClose: () => void;
+  wall: Pick<
+    PublicWallDTO,
+    'recipient_display_name' | 'title' | 'random_slug' | 'has_pin' | 'visibility_mode'
+  >;
+  revealUrl?: string | null;
+}
+
+export function ShareWallModal({
+  open,
+  onClose,
+  wall,
+  revealUrl,
+}: ShareWallModalProps) {
+  const [shareFeedback, setShareFeedback] = React.useState<string | null>(null);
+  const [clientOrigin, setClientOrigin] = React.useState('');
+  const [canNativeShare, setCanNativeShare] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      setClientOrigin(window.location.origin);
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      setCanNativeShare(true);
+    }
+  }, []);
+
+  const wallUrl = React.useMemo(
+    () => buildWallAbsoluteUrl(`/w/${wall.random_slug}`, clientOrigin),
+    [wall.random_slug, clientOrigin]
+  );
+  const contributeUrl = React.useMemo(
+    () => buildWallAbsoluteUrl(`/w/${wall.random_slug}/contribute`, clientOrigin),
+    [wall.random_slug, clientOrigin]
+  );
+  const targetRevealUrl = revealUrl || wallUrl;
+
+  const contributorMessage = contributorInvite(
+    wall.recipient_display_name,
+    contributeUrl
+  );
+  const recipientMessage = recipientReveal(targetRevealUrl);
+
+  const handleNativeShare = async () => {
+    if (!canNativeShare) return;
+    try {
+      await navigator.share({
+        title: wall.title?.trim() || `${wall.recipient_display_name}'s 2026 Wall`,
+        text: contributorMessage,
+        url: contributeUrl,
+      });
+      setShareFeedback('Opened your device share sheet.');
+    } catch {
+      // User dismissed share sheet
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Share ${wall.recipient_display_name}'s Wall`}
+      description={
+        wall.visibility_mode === 'gifts_only'
+          ? 'Friends can hang cute gifts & chocolates with this link — only you can unwrap the secret notes inside!'
+          : 'Anyone with this link can open the wall and add notes (no account required).'
+      }
+      size="md"
+      footer={
+        <Button type="button" variant="secondary" fullWidth onClick={onClose}>
+          Done
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        {wall.has_pin ? (
+          <Alert variant="info" title="PIN protection is enabled">
+            Share the wall PIN separately so friends can unlock the wall.
+          </Alert>
+        ) : null}
+
+        {shareFeedback ? (
+          <Alert variant="success" onDismiss={() => setShareFeedback(null)}>
+            {shareFeedback}
+          </Alert>
+        ) : null}
+
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
+            Link for friends to hang a gift
+          </p>
+          <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
+            {contributeUrl}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <CopyButton
+              text={contributeUrl}
+              label="Copy friend link"
+              variant="primary"
+            />
+            {canNativeShare ? (
+              <Button
+                type="button"
+                variant="gold"
+                size="sm"
+                leftIcon={<ShareIcon size={14} />}
+                onClick={handleNativeShare}
+              >
+                Share
+              </Button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
+            Wall viewing link
+          </p>
+          <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
+            {wallUrl}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyButton text={wallUrl} label="Copy wall link" />
+            <a
+              href={`/w/${wall.random_slug}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--yw-accent)] hover:underline px-2 py-1"
+            >
+              <span>Open</span>
+              <ExternalLinkIcon size={12} />
+            </a>
+          </div>
+        </div>
+
+        <QRCodeCard
+          url={contributeUrl}
+          title="Scan to hang a gift"
+          subtitle={`QR code for ${wall.recipient_display_name}'s 2026 wall`}
+          filename={`yearwoven-${wall.recipient_display_name}-qr`}
+          size={164}
+          showUrl={false}
+          compact
+        />
+
+        <div className="space-y-3 border-t border-[var(--yw-border)] pt-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--yw-ink)]">
+                Message for friends / group chat
+              </p>
+              <CopyButton text={contributorMessage} label="Copy message" />
+            </div>
+            <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] p-3 text-xs leading-relaxed text-[var(--yw-ink)]">
+              {contributorMessage}
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--yw-ink)]">
+                Reveal message for {wall.recipient_display_name}
+              </p>
+              <CopyButton text={recipientMessage} label="Copy message" />
+            </div>
+            <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] p-3 text-xs leading-relaxed text-[var(--yw-ink)]">
+              {recipientMessage}
+            </p>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}

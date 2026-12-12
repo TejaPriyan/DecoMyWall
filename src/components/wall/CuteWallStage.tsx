@@ -1,0 +1,198 @@
+'use client';
+
+import * as React from 'react';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CuteGiftCharm,
+  CuteSceneBackdrop,
+  LockIcon,
+  SCENE_GIFT_SLOTS,
+  SparkIcon,
+} from '@/components/artwork';
+import { getOrnamentMeta } from '@/config/brand';
+import type {
+  LayoutKey,
+  PublicContributionDTO,
+  TopperKey,
+} from '@/types/yearwoven';
+import { getContributorLabel, getShortSenderTag } from './wall-utils';
+
+export const GIFTS_PER_STAGE_PAGE = 12;
+
+export interface CuteWallStageProps {
+  layoutKey: LayoutKey;
+  topperKey?: TopperKey | null;
+  recipientName: string;
+  contributions: PublicContributionDTO[];
+  selectedId?: string | null;
+  /** Controlled 0-based page index (optional; uses internal state if omitted). */
+  page?: number;
+  onPageChange?: (nextPage: number) => void;
+  onSelectGift: (contribution: PublicContributionDTO) => void;
+  emptyAction?: React.ReactNode;
+}
+
+export function CuteWallStage({
+  layoutKey,
+  topperKey = 'star',
+  recipientName,
+  contributions,
+  selectedId,
+  page: controlledPage,
+  onPageChange,
+  onSelectGift,
+  emptyAction,
+}: CuteWallStageProps) {
+  const [internalPage, setInternalPage] = React.useState(0);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(contributions.length / GIFTS_PER_STAGE_PAGE)
+  );
+  const currentPage = controlledPage ?? internalPage;
+  const safePage = Math.max(0, Math.min(currentPage, totalPages - 1));
+
+  const setPage = React.useCallback(
+    (next: number) => {
+      const clamped = Math.max(0, Math.min(next, totalPages - 1));
+      if (controlledPage === undefined) {
+        setInternalPage(clamped);
+      }
+      onPageChange?.(clamped);
+    },
+    [controlledPage, onPageChange, totalPages]
+  );
+
+  React.useEffect(() => {
+    if (currentPage > totalPages - 1) {
+      setPage(Math.max(0, totalPages - 1));
+    }
+  }, [currentPage, totalPages, setPage]);
+
+  const pageGifts = React.useMemo(() => {
+    const start = safePage * GIFTS_PER_STAGE_PAGE;
+    return contributions.slice(start, start + GIFTS_PER_STAGE_PAGE);
+  }, [contributions, safePage]);
+
+  const slots = SCENE_GIFT_SLOTS[layoutKey] ?? SCENE_GIFT_SLOTS.wish_tree;
+
+  return (
+    <section
+      aria-label={`Interactive gift stage for ${recipientName}`}
+      className="relative w-full"
+    >
+      <CuteSceneBackdrop
+        layoutKey={layoutKey}
+        topperKey={topperKey ?? 'star'}
+        showTopper
+        className="w-full aspect-[3/4]"
+      >
+        {/* Mid-height circular frosted page chevrons flanking the scene */}
+        {totalPages > 1 ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setPage(safePage === 0 ? totalPages - 1 : safePage - 1)}
+              aria-label="Previous page of gifts"
+              className="absolute left-1.5 top-1/2 -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#081614]/70 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-[#12332d]/90 hover:border-[#d2b579]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+            >
+              <ArrowLeftIcon size={15} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPage((safePage + 1) % totalPages)}
+              aria-label="Next page of gifts"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#081614]/70 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-[#12332d]/90 hover:border-[#d2b579]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+            >
+              <ArrowRightIcon size={15} />
+            </button>
+          </>
+        ) : null}
+
+        {/* Up to 12 hanging gifts placed cleanly at calibrated scene slots */}
+        {pageGifts.length > 0 ? (
+          <div className="absolute inset-0 z-20">
+            {pageGifts.map((gift, idx) => {
+              const slot = slots[idx] ?? slots[idx % slots.length];
+              const isSelected = gift.id === selectedId;
+              const senderShort = getShortSenderTag(gift);
+              const fullAuthor = getContributorLabel(gift);
+              const meta = getOrnamentMeta(gift.ornament_variant);
+
+              return (
+                <button
+                  key={gift.id}
+                  type="button"
+                  onClick={() => onSelectGift(gift)}
+                  aria-label={
+                    gift.is_sealed
+                      ? `${meta.label} from ${fullAuthor}, wrapped secret gift. Tap for details.`
+                      : `Unwrap ${meta.label} from ${fullAuthor}`
+                  }
+                  style={{
+                    left: `${slot.x}%`,
+                    top: `${slot.y}%`,
+                    transform: `translate(-50%, -50%) rotate(${slot.tilt}deg)`,
+                  }}
+                  className={[
+                    'group absolute inline-flex flex-col items-center rounded-2xl p-0.5 transition-transform duration-200',
+                    'hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] focus-visible:ring-offset-1 focus-visible:ring-offset-[#0b2522]',
+                    isSelected ? 'z-30 scale-110' : 'z-20',
+                  ].join(' ')}
+                >
+                  <span
+                    className="block"
+                    style={{
+                      filter: 'drop-shadow(0 6px 8px rgba(4, 15, 13, 0.36))',
+                    }}
+                  >
+                    <CuteGiftCharm
+                      variant={gift.ornament_variant}
+                      size={52}
+                      shining={Boolean(meta.isShining)}
+                      selected={isSelected}
+                      animated
+                    />
+                  </span>
+
+                  <span
+                    className={[
+                      'yw-name-pill -mt-0.5 inline-flex items-center gap-1 max-w-[96px] rounded-full px-2 py-[2px] text-[0.62rem] font-semibold leading-tight shadow-sm transition-colors',
+                      isSelected
+                        ? '!bg-[#c74449] !text-white !border-[#f2b3b5]/60'
+                        : 'group-hover:border-[#d2b579]/70',
+                    ].join(' ')}
+                  >
+                    {gift.is_sealed ? (
+                      <LockIcon
+                        size={8.5}
+                        className="shrink-0 text-[#d2b579]"
+                      />
+                    ) : null}
+                    <span className="truncate">{senderShort}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="absolute inset-x-4 bottom-5 z-20 rounded-[22px] border border-white/15 bg-[#0e2d28]/90 px-4 py-4 text-center text-[#f5f8f4] shadow-xl backdrop-blur-md space-y-2">
+            <p className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#d2b579]">
+              <SparkIcon size={12} />
+              <span>Ready to decorate</span>
+            </p>
+            <p className="yw-font-display text-base font-semibold text-[#f5f8f4]">
+              No gifts hanging for {recipientName} yet
+            </p>
+            <p className="text-xs leading-relaxed text-[#c2d4cd]">
+              Hang the very first free shining gift, chocolate, or note!
+            </p>
+            {emptyAction ? <div className="pt-1">{emptyAction}</div> : null}
+          </div>
+        )}
+      </CuteSceneBackdrop>
+    </section>
+  );
+}

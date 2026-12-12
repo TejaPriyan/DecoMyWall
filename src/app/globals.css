@@ -1,0 +1,48 @@
+@import "../styles/tokens.css";
+@import "../styles/themes.css";
+@import "../styles/print-poster.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: var(--yw-bg, #fff9f2);
+    color: var(--yw-ink, #33252c);
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  [data-reduced-motion="true"] html,
+  html[data-reduced-motion="true"] {
+    scroll-behavior: auto;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--yw-bg, #fff9f2);
+    color: var(--yw-ink, #33252c);
+    font-family: var(--font-quicksand, var(--yw-font-sans, system-ui, sans-serif));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-fredoka, var(--yw-font-serif, var(--font-fraunces, Georgia, serif)));
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--yw-accent, #e56b70);
+    outline-offset: 2px;
+  }
+}

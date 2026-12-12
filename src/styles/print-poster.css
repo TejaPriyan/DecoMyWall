@@ -1,0 +1,152 @@
+/* Yearwoven Keepsake Poster Print Styles
+ * Archival letterpress framing on screen and clean, ink-friendly pagination on paper / PDF.
+ */
+
+.yw-poster-sheet {
+  position: relative;
+  background-color: #FFFDF9;
+  color: #162238;
+  border: 1px solid #D8CEBC;
+  box-shadow: var(--yw-shadow-md);
+}
+
+.yw-poster-card {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.5in;
+  }
+
+  html,
+  body,
+  body:has([data-yw-full-bleed="true"]) {
+    background: #FFFFFF !important;
+    background-image: none !important;
+    color: #162238 !important;
+    font-size: 10.5pt;
+    line-height: 1.45;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: auto !important;
+  }
+
+  /* Hide interactive navigation, chrome, controls, modals, and non-printable panels */
+  .yw-no-print,
+  [data-no-print="true"],
+  header[data-site-header],
+  footer[data-site-footer],
+  nav[data-site-nav],
+  .yw-skip-link,
+  [role="dialog"] {
+    display: none !important;
+  }
+
+  /* Strip desktop storybook framing, paper grain noise & heavy shadows for crisp prints */
+  .yw-desktop-backdrop,
+  .yw-pine-canvas,
+  .yw-storybook-outer,
+  .yw-storybook-frame,
+  .yw-paper-texture,
+  .yw-letterpress-card {
+    background: #FFFFFF !important;
+    background-image: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  main#main-content {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  /* Frame the Keepsake Poster cleanly for archival paper output */
+  .yw-poster-sheet {
+    background: #FFFFFF !important;
+    color: #162238 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .yw-poster-header {
+    break-after: avoid;
+    page-break-after: avoid;
+    border-bottom: 1pt solid #D8CEBC;
+    padding-bottom: 12pt;
+    margin-bottom: 14pt;
+  }
+
+  .yw-poster-section {
+    break-inside: auto;
+    margin-bottom: 14pt;
+  }
+
+  .yw-poster-section h2,
+  .yw-poster-section h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+    color: #162238 !important;
+  }
+
+  .yw-poster-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10pt !important;
+  }
+
+  .yw-poster-card {
+    background: #FFFDF9 !important;
+    color: #162238 !important;
+    border: 0.75pt solid #CFC4B0 !important;
+    border-radius: 4pt !important;
+    padding: 10pt !important;
+    box-shadow: none !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .yw-poster-card img {
+    max-height: 1.8in !important;
+    width: auto;
+    object-fit: cover;
+    border: 0.5pt solid #D8CEBC;
+  }
+
+  /* Avoid orphaned headings and split paragraphs */
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  p,
+  blockquote,
+  li {
+    orphans: 3;
+    widows: 3;
+  }
+
+  a {
+    color: #162238 !important;
+    text-decoration: none !important;
+  }
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" fill="none">
+  <title>Archival Paper Grain Texture</title>
+  <defs>
+    <filter id="yw-paper-noise" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence
+        type="fractalNoise"
+        baseFrequency="0.82"
+        numOctaves="3"
+        seed="17"
+        stitchTiles="stitch"
+      />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+  </defs>
+
+  <rect width="240" height="240" filter="url(#yw-paper-noise)" opacity="0.045" />
+
+  <!-- Subtle cotton-paper archival fibers -->
+  <g stroke="#252320" stroke-opacity="0.04" stroke-width="0.7" stroke-linecap="round">
+    <path d="M18 32C24 30 30 31 35 34" />
+    <path d="M112 22C118 24 123 21 129 22" />
+    <path d="M194 46C201 44 208 47 214 45" />
+    <path d="M46 98C52 101 58 99 65 97" />
+    <path d="M148 116C156 114 162 118 168 117" />
+    <path d="M84 176C90 173 96 175 103 174" />
+    <path d="M188 196C195 198 202 195 210 197" />
+    <path d="M24 210C30 208 37 212 44 210" />
+  </g>
+</svg>

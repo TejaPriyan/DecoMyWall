@@ -1,0 +1,701 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AddIcon,
+  ArrowRightIcon,
+  ChevronDownIcon,
+  CuteGiftCharm,
+  DeleteIcon,
+  EmptyDashboardIllustration,
+  GiftIcon,
+  RefreshIcon,
+  ShareIcon,
+  ShieldIcon,
+  SparkIcon,
+  UserIcon,
+} from "@/components/artwork";
+import {
+  Alert,
+  Button,
+  CopyButton,
+  EmptyState,
+  LoadingSkeleton,
+  Modal,
+  QRCodeCard,
+  buttonClasses,
+} from "@/components/ui";
+import {
+  BRAND_NAME,
+  MEMORY_YEAR,
+  contributorInvite,
+  recipientReveal,
+} from "@/config/brand";
+import { formatSupabaseAuthError } from "@/lib/supabase/auth-helpers";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import type {
+  ApiErrorResponse,
+  ConfigHealthResponse,
+  WallSummary,
+} from "@/types/yearwoven";
+import { DeleteAccountModal } from "./DeleteAccountModal";
+import { WallCard } from "./WallCard";
+
+type LoadState =
+  | { status: "loading" }
+  | { status: "unconfigured"; message: string; missingEnv?: string[] }
+  | { status: "unauthenticated" }
+  | { status: "error"; message: string }
+  | { status: "ready"; walls: WallSummary[] };
+
+export function DashboardClient() {
+  const router = useRouter();
+  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [isAnonymousGuest, setIsAnonymousGuest] = useState(false);
+  const [guestSigningIn, setGuestSigningIn] = useState(false);
+  const [guestError, setGuestError] = useState<string | null>(null);
+  const [confirmGuestSignOut, setConfirmGuestSignOut] = useState(false);
+  const [origin, setOrigin] = useState<string>("");
+  const [supportsNativeShare, setSupportsNativeShare] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [qrWall, setQrWall] = useState<WallSummary | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [accountDeletedMessage, setAccountDeletedMessage] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    setSupportsNativeShare(
+      typeof navigator !== "undefined" && typeof navigator.share === "function"
+    );
+    const supabase = createSupabaseBrowserClient();
+    if (supabase) {
+      supabase.auth
+        .getUser()
+        .then(({ data }) => {
+          if (data.user) {
+            setIsAnonymousGuest(Boolean(data.user.is_anonymous));
+            setUserEmail(data.user.email ?? null);
+          }
+        })
+        .catch(() => undefined);
+    }
+  }, []);
+
+  const fetchWalls = useCallback(async () => {
+    setState({ status: "loading" });
+    try {
+      const healthRes = await fetch("/api/health", { cache: "no-store" }).catch(
+        () => null
+      );
+      if (healthRes && healthRes.ok) {
+        const health = (await healthRes
+          .json()
+          .catch(() => null)) as ConfigHealthResponse | null;
+        if (
+          health &&
+          (!health.supabaseConfigured || !health.supabaseAdminConfigured)
+        ) {
+          setState({
+            status: "unconfigured",
+            message:
+              "Supabase is not configured on this server. Add your Supabase environment variables to create and save walls.",
+            missingEnv: health.missingEnv,
+          });
+          return;
+        }
+      }
+
+      const response = await fetch("/api/walls", { cache: "no-store" });
+      const payload = (await response.json().catch(() => ({}))) as
+        | { walls?: WallSummary[] }
+        | ApiErrorResponse;
+
+      if (response.status === 503) {
+        const err = payload as ApiErrorResponse;
+        setState({
+          status: "unconfigured",
+          message:
+            err.error ||
+            "Supabase is not configured on this server. Add your Supabase environment variables to create and save walls.",
+          missingEnv: err.missingEnv,
+        });
+        return;
+      }
+
+      if (response.status === 401) {
+        setState({ status: "unauthenticated" });
+        return;
+      }
+
+      if (
+        !response.ok ||
+        !("walls" in payload) ||
+        !Array.isArray(payload.walls)
+      ) {
+        const err = payload as ApiErrorResponse;
+        setState({
+          status: "error",
+          message:
+            err.error || "Could not load your walls right now. Please try again.",
+        });
+        return;
+      }
+
+      setState({ status: "ready", walls: payload.walls });
+    } catch {
+      setState({
+        status: "error",
+        message: "Could not reach the server. Please check your connection.",
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchWalls();
+  }, [fetchWalls]);
+
+  async function handleContinueAsGuest() {
+    setGuestError(null);
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setGuestError(
+        "Supabase authentication is not configured in this environment."
+      );
+      return;
+    }
+
+    setGuestSigningIn(true);
+    try {
+      const { data, error } = await supabase.auth.signInAnonymously();
+      if (error || !data.user) {
+        setGuestError(formatSupabaseAuthError(error, "guest"));
+        return;
+      }
+      setIsAnonymousGuest(true);
+      setUserEmail(null);
+      setConfirmGuestSignOut(false);
+      await fetchWalls();
+    } catch (err) {
+      setGuestError(formatSupabaseAuthError(err, "guest"));
+    } finally {
+      setGuestSigningIn(false);
+    }
+  }
+
+  async function handleSignOut() {
+    const supabase = createSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => undefined);
+    }
+    setUserEmail(null);
+    setIsAnonymousGuest(false);
+    setConfirmGuestSignOut(false);
+    router.push("/auth");
+    router.refresh();
+  }
+
+  async function handleNativeShare(wall: WallSummary) {
+    if (!supportsNativeShare) return;
+    const baseOrigin =
+      origin || (typeof window !== "undefined" ? window.location.origin : "");
+    const shareUrl = `${baseOrigin}/w/${wall.random_slug}`;
+    try {
+      await navigator.share({
+        title:
+          wall.title ?? `${wall.recipient_display_name}'s ${MEMORY_YEAR} Wall`,
+        text: contributorInvite(wall.recipient_display_name, shareUrl),
+        url: shareUrl,
+      });
+      setShareFeedback("Shared via your device share sheet.");
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+      setShareFeedback("Could not open share sheet. Use Copy link instead.");
+    }
+  }
+
+  const walls = state.status === "ready" ? state.walls : [];
+  const totalGifts = walls.reduce((sum, w) => sum + w.published_count, 0);
+  const totalPending = walls.reduce((sum, w) => sum + w.pending_count, 0);
+
+  return (
+    <div className="space-y-5">
+      {/* Compact cozy pocket header */}
+      <div className="text-center space-y-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] yw-font-display text-[#e4ca90]">
+          My {MEMORY_YEAR} Walls
+        </p>
+        <h1 className="yw-font-display text-2xl sm:text-[1.85rem] font-bold text-[#f5f8f4] leading-tight">
+          People who made my {MEMORY_YEAR}
+        </h1>
+        {state.status === "ready" && walls.length > 0 ? (
+          <p className="text-xs text-[#c2d4cd]">
+            {walls.length} {walls.length === 1 ? "wall" : "walls"} ·{" "}
+            {totalGifts} {totalGifts === 1 ? "gift hanging" : "gifts hanging"}
+            {totalPending > 0 ? ` · ${totalPending} awaiting approval` : ""}
+          </p>
+        ) : null}
+
+        <div className="flex flex-col gap-2 pt-2">
+          <Link
+            href="/create"
+            className={buttonClasses({
+              variant: "primary",
+              size: "md",
+              fullWidth: true,
+            })}
+          >
+            <AddIcon size={16} />
+            <span>
+              {walls.length > 0 ? "Deco another wall" : `Deco a ${MEMORY_YEAR} wall`}
+            </span>
+          </Link>
+          <Link
+            href="/create?mode=gift-set"
+            className={buttonClasses({
+              variant: "glass",
+              size: "sm",
+              fullWidth: true,
+            })}
+          >
+            <GiftIcon size={14} className="text-[#e4ca90]" />
+            <span>3-Wall Gift Set</span>
+          </Link>
+        </div>
+      </div>
+
+      {accountDeletedMessage ? (
+        <Alert variant="success" title="Account deleted">
+          {accountDeletedMessage}
+        </Alert>
+      ) : null}
+
+      {/* Loading state */}
+      {state.status === "loading" ? (
+        <LoadingSkeleton variant="list" />
+      ) : null}
+
+      {/* Unconfigured Supabase state */}
+      {state.status === "unconfigured" ? (
+        <div className="space-y-4">
+          <Alert variant="warning" title="Database not configured yet">
+            <p className="text-xs">{state.message}</p>
+            {state.missingEnv && state.missingEnv.length > 0 ? (
+              <p className="mt-1.5 text-[11px] yw-font-mono">
+                Missing: {state.missingEnv.join(", ")}
+              </p>
+            ) : null}
+          </Alert>
+          <EmptyState
+            illustration={
+              <EmptyDashboardIllustration className="w-full h-auto" />
+            }
+            eyebrow="Sample playground"
+            title="Peek at Maya's 2026 Wish Tree"
+            description="Once Supabase environment variables are added in .env.local, your saved walls will appear right in this pocket list."
+            action={
+              <Link
+                href="/sample"
+                className={buttonClasses({ variant: "gold", size: "md" })}
+              >
+                <span>Open Sample Wall</span>
+                <ArrowRightIcon size={15} />
+              </Link>
+            }
+          />
+        </div>
+      ) : null}
+
+      {/* Signed-out state */}
+      {state.status === "unauthenticated" ? (
+        <div className="space-y-4">
+          {guestError ? (
+            <Alert variant="error" title="Could not start guest session">
+              {guestError}
+            </Alert>
+          ) : null}
+
+          <EmptyState
+            illustration={
+              <div className="flex items-center justify-center gap-1.5 py-2">
+                <CuteGiftCharm variant="crystal-bunny" size={50} shining animated />
+                <CuteGiftCharm variant="velvet-choco-box" size={56} shining animated />
+                <CuteGiftCharm variant="sparkle-bear" size={50} shining animated />
+              </div>
+            }
+            eyebrow="Owner sign-in"
+            title={`Sign in to see your ${MEMORY_YEAR} walls`}
+            description="Continue instantly as a Guest, or sign in with Google, Email & Password, or a Magic Link to unwrap secret notes and manage your walls."
+            action={
+              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5 w-full">
+                <Button
+                  type="button"
+                  variant="gold"
+                  size="md"
+                  leftIcon={<UserIcon size={15} />}
+                  loading={guestSigningIn}
+                  loadingText="Starting guest session..."
+                  onClick={() => void handleContinueAsGuest()}
+                >
+                  Continue as Guest
+                </Button>
+                <Link
+                  href="/auth?next=/dashboard"
+                  className={buttonClasses({ variant: "primary", size: "md" })}
+                >
+                  <span>Sign in with Google or Email</span>
+                  <ArrowRightIcon size={15} />
+                </Link>
+              </div>
+            }
+            secondaryAction={
+              <Link
+                href="/sample"
+                className={buttonClasses({ variant: "glass", size: "sm" })}
+              >
+                Try sample wall
+              </Link>
+            }
+          />
+        </div>
+      ) : null}
+
+      {/* Error state */}
+      {state.status === "error" ? (
+        <Alert
+          variant="error"
+          title="Could not load your walls"
+          action={
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<RefreshIcon size={14} />}
+              onClick={() => void fetchWalls()}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {state.message}
+        </Alert>
+      ) : null}
+
+      {/* Ready state */}
+      {state.status === "ready" ? (
+        <>
+          {isAnonymousGuest ? (
+            <Alert
+              variant="info"
+              icon={<SparkIcon size={18} />}
+              title="Guest session active — keep your walls"
+              action={
+                <Link
+                  href="/auth?next=/dashboard"
+                  className={buttonClasses({ variant: "gold", size: "sm" })}
+                >
+                  <span>Link Google or Email to keep walls</span>
+                  <ArrowRightIcon size={13} />
+                </Link>
+              }
+            >
+              <p className="text-xs">
+                Your walls are tied to this browser session. Link a Google
+                account or email &amp; password to keep access across devices.
+              </p>
+            </Alert>
+          ) : null}
+
+          {walls.length === 0 ? (
+            <EmptyState
+              illustration={
+                <div className="flex items-center justify-center gap-1.5 py-2">
+                  <CuteGiftCharm variant="crystal-bunny" size={48} shining animated />
+                  <CuteGiftCharm variant="golden-heart" size={54} shining animated />
+                  <CuteGiftCharm variant="fairy-jar" size={48} shining animated />
+                </div>
+              }
+              eyebrow="Ready to decorate"
+              title={`Start your first ${MEMORY_YEAR} wall`}
+              description="Deco a Cozy Fairy Wall, 2026 Wish Tree, or Cozy Gift House — or craft a 3-wall gift set for three special friends."
+              action={
+                <Link
+                  href="/create"
+                  className={buttonClasses({ variant: "primary", size: "md" })}
+                >
+                  <AddIcon size={15} />
+                  <span>Deco my first wall</span>
+                </Link>
+              }
+            />
+          ) : (
+            <div className="space-y-3">
+              {walls.map((wall) => (
+                <WallCard
+                  key={wall.id}
+                  wall={wall}
+                  origin={origin}
+                  onOpenQr={(selected) => {
+                    setShareFeedback(null);
+                    setQrWall(selected);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Tucked-away Account & Delete Account drawer */}
+          <div className="rounded-[24px] border border-white/14 bg-[#102e2a]/85 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setAccountOpen((prev) => !prev)}
+              aria-expanded={accountOpen}
+              className="flex w-full items-center justify-between gap-2 px-4 py-3.5 text-left text-xs font-semibold yw-font-display text-[#f5f8f4] hover:bg-white/[0.06] transition-colors"
+            >
+              <span className="inline-flex items-center gap-2">
+                <ShieldIcon size={15} className="text-[#e4ca90]" />
+                <span>Account &amp; privacy controls</span>
+              </span>
+              <ChevronDownIcon
+                size={15}
+                className={
+                  accountOpen
+                    ? "rotate-180 transition-transform"
+                    : "transition-transform"
+                }
+              />
+            </button>
+
+            {accountOpen ? (
+              <div className="border-t border-white/10 bg-[#0b2522]/70 px-4 py-4 space-y-3">
+                <p className="text-xs leading-relaxed text-[#c2d4cd]">
+                  {isAnonymousGuest ? (
+                    <>
+                      <strong className="font-semibold text-[#f5f8f4]">
+                        Guest browser session (no email linked)
+                      </strong>
+                      .{" "}
+                    </>
+                  ) : userEmail ? (
+                    <>
+                      Signed in as{" "}
+                      <strong className="font-semibold text-[#f5f8f4]">
+                        {userEmail}
+                      </strong>
+                      .{" "}
+                    </>
+                  ) : null}
+                  You can sign out or permanently delete your account, walls,
+                  notes, and uploaded photos at any time.
+                </p>
+
+                {isAnonymousGuest ? (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href="/auth?next=/dashboard"
+                        className={buttonClasses({ variant: "gold", size: "sm" })}
+                      >
+                        <span>Link Google or Email to keep walls</span>
+                        <ArrowRightIcon size={13} />
+                      </Link>
+
+                      {!confirmGuestSignOut ? (
+                        <Button
+                          type="button"
+                          variant="glass"
+                          size="sm"
+                          onClick={() => setConfirmGuestSignOut(true)}
+                        >
+                          End guest session
+                        </Button>
+                      ) : null}
+
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        leftIcon={<DeleteIcon size={14} />}
+                        onClick={() => setDeleteModalOpen(true)}
+                      >
+                        Delete my account
+                      </Button>
+                    </div>
+
+                    {confirmGuestSignOut ? (
+                      <div className="rounded-2xl border border-[#f08480]/40 bg-[#f08480]/12 p-3 space-y-2">
+                        <p className="text-xs text-[#f5f8f4]">
+                          Ending this guest session signs you out of this
+                          browser. Link an account first if you want to keep
+                          managing these walls later.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            onClick={() => void handleSignOut()}
+                          >
+                            Confirm end guest session
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="glass"
+                            size="sm"
+                            onClick={() => setConfirmGuestSignOut(false)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {userEmail ? (
+                      <Button
+                        type="button"
+                        variant="glass"
+                        size="sm"
+                        onClick={() => void handleSignOut()}
+                      >
+                        Sign out
+                      </Button>
+                    ) : null}
+
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      leftIcon={<DeleteIcon size={14} />}
+                      onClick={() => setDeleteModalOpen(true)}
+                    >
+                      Delete my account
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      {/* QR & Invitation Modal */}
+      <Modal
+        open={Boolean(qrWall)}
+        onClose={() => {
+          setQrWall(null);
+          setShareFeedback(null);
+        }}
+        title={
+          qrWall
+            ? `Share ${qrWall.recipient_display_name}'s wall`
+            : "Share wall"
+        }
+        description="Save a cute QR code or copy an invitation message for friends."
+        size="sm"
+      >
+        {qrWall ? (
+          <div className="space-y-4">
+            {supportsNativeShare ? (
+              <div className="space-y-1.5">
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  fullWidth
+                  leftIcon={<ShareIcon size={15} />}
+                  onClick={() => void handleNativeShare(qrWall)}
+                >
+                  Share via device
+                </Button>
+                {shareFeedback ? (
+                  <p
+                    role="status"
+                    className="text-center text-xs text-[var(--yw-ink-muted)]"
+                  >
+                    {shareFeedback}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            <QRCodeCard
+              url={`${origin}/w/${qrWall.random_slug}`}
+              title={`Scan for ${qrWall.recipient_display_name}`}
+              subtitle={`${BRAND_NAME} ${MEMORY_YEAR} keepsake`}
+              filename={`yearwoven-${qrWall.recipient_display_name}`}
+              size={168}
+              compact
+            />
+
+            <div className="rounded-2xl border border-[var(--yw-border)] bg-[var(--yw-bg)] p-3.5 space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--yw-ink-muted)]">
+                Friend invitation message
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--yw-ink)] whitespace-pre-wrap">
+                {contributorInvite(
+                  qrWall.recipient_display_name,
+                  `${origin}/w/${qrWall.random_slug}`
+                )}
+              </p>
+              <CopyButton
+                text={contributorInvite(
+                  qrWall.recipient_display_name,
+                  `${origin}/w/${qrWall.random_slug}`
+                )}
+                label="Copy invite message"
+                copiedLabel="Copied!"
+                size="sm"
+              />
+            </div>
+
+            <div className="rounded-2xl border border-[var(--yw-border)] bg-[var(--yw-bg)] p-3.5 space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--yw-ink-muted)]">
+                Recipient reveal message
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--yw-ink)] whitespace-pre-wrap">
+                {recipientReveal(
+                  `${origin}/w/${qrWall.random_slug}`,
+                  qrWall.recipient_display_name
+                )}
+              </p>
+              <CopyButton
+                text={recipientReveal(
+                  `${origin}/w/${qrWall.random_slug}`,
+                  qrWall.recipient_display_name
+                )}
+                label="Copy recipient note"
+                copiedLabel="Copied!"
+                size="sm"
+              />
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* Delete Account Modal */}
+      <DeleteAccountModal
+        open={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        wallCount={walls.length}
+        onDeleted={() => {
+          setDeleteModalOpen(false);
+          setUserEmail(null);
+          setIsAnonymousGuest(false);
+          setConfirmGuestSignOut(false);
+          setAccountDeletedMessage(
+            "Your creator account, walls, and stored photos have been permanently deleted."
+          );
+          setState({ status: "unauthenticated" });
+        }}
+      />
+    </div>
+  );
+}
