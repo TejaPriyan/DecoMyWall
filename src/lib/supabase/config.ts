@@ -13,34 +13,24 @@ export interface SupabaseNotConfiguredPayload {
   missingEnv: string[];
 }
 
-function readEnv(name: string): string | null {
-  if (typeof process === "undefined" || !process.env) {
-    return null;
-  }
-  const value = process.env[name]?.trim();
-  if (!value) {
-    return null;
-  }
-  return value;
-}
-
-function readServerEnv(name: string): string | null {
-  if (typeof window !== "undefined") {
-    return null;
-  }
-  return readEnv(name);
+function normalizeEnv(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
 }
 
 export function getSupabaseUrl(): string | null {
-  return readEnv("NEXT_PUBLIC_SUPABASE_URL");
+  return normalizeEnv(process.env.NEXT_PUBLIC_SUPABASE_URL);
 }
 
 export function getSupabaseAnonKey(): string | null {
-  return readEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+  return normalizeEnv(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
 export function getSupabaseServiceRoleKey(): string | null {
-  return readServerEnv("SUPABASE_SERVICE_ROLE_KEY");
+  if (typeof window !== "undefined") {
+    return null;
+  }
+  return normalizeEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
 
 export function isSupabaseConfigured(): boolean {
@@ -52,16 +42,20 @@ export function isAdminConfigured(): boolean {
 }
 
 export function isTurnstileConfigured(): boolean {
-  const hasSecret = Boolean(readServerEnv("TURNSTILE_SECRET_KEY"));
-  const hasSiteKey = Boolean(readEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY"));
+  const hasSiteKey = Boolean(
+    normalizeEnv(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY)
+  );
   if (typeof window !== "undefined") {
     return hasSiteKey;
   }
-  return hasSecret;
+  return Boolean(normalizeEnv(process.env.TURNSTILE_SECRET_KEY));
 }
 
 export function isPinCookieSecretConfigured(): boolean {
-  return Boolean(readServerEnv("PIN_COOKIE_SECRET"));
+  if (typeof window !== "undefined") {
+    return false;
+  }
+  return Boolean(normalizeEnv(process.env.PIN_COOKIE_SECRET));
 }
 
 export function getMissingSupabaseEnv(requireAdmin = false): string[] {

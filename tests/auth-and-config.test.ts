@@ -284,5 +284,13 @@ describe("Auth Helpers, Provider Flags, and Multi-Method Auth Contracts", () => 
     expect(callbackSrc).toContain("oauth_error");
     expect(callbackSrc).toContain("exchangeCodeForSession");
     expect(callbackSrc).toContain("verifyOtp");
+
+    const configSrc = fs.readFileSync(
+      path.join(ROOT, "src", "lib", "supabase", "config.ts"),
+      "utf8"
+    );
+    expect(configSrc).toContain("process.env.NEXT_PUBLIC_SUPABASE_URL");
+    expect(configSrc).toContain("process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY");
+    expect(configSrc).not.toMatch(/process\.env\[/);
   });
 });
