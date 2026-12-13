@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { BuyMeACoffeeIcon } from '@/components/artwork';
+import { BUY_ME_A_COFFEE_URL, CREATOR_CREDIT_NAME } from '@/config/brand';
 import type { ThemeKey } from '@/types/yearwoven';
 import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
@@ -113,6 +115,26 @@ export function PageShell({
               .join(' ')}
           >
             {children}
+
+            {resolvedChrome !== 'none' ? (
+              <div className="mt-auto px-4 pt-3 pb-4 text-center yw-no-print">
+                <p className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-[#c2d4cd]/80">
+                  <span>by {CREATOR_CREDIT_NAME}</span>
+                  <span aria-hidden="true" className="text-white/25">
+                    ·
+                  </span>
+                  <a
+                    href={BUY_ME_A_COFFEE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-[#FFDD00] hover:underline underline-offset-4"
+                  >
+                    <BuyMeACoffeeIcon size={13} />
+                    <span>Buy me a coffee</span>
+                  </a>
+                </p>
+              </div>
+            ) : null}
           </MainElement>
         </div>
       </div>

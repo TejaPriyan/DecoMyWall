@@ -1,6 +1,13 @@
 import * as React from 'react';
 import Link from 'next/link';
-import { BRAND_NAME, MEMORY_YEAR, WISH_YEAR } from '@/config/brand';
+import { BuyMeACoffeeIcon } from '@/components/artwork';
+import {
+  BRAND_NAME,
+  BUY_ME_A_COFFEE_URL,
+  CREATOR_CREDIT_NAME,
+  MEMORY_YEAR,
+  WISH_YEAR,
+} from '@/config/brand';
 
 export interface SiteFooterProps {
   className?: string;
@@ -43,8 +50,23 @@ export function SiteFooter({ className = '' }: SiteFooterProps) {
           >
             Sample Wall
           </Link>
+          <span aria-hidden="true" className="text-[#CEB8A5]">
+            /
+          </span>
+          <a
+            href={BUY_ME_A_COFFEE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-[#68545E] hover:text-[#33252C] underline-offset-4 hover:underline transition-colors"
+          >
+            <BuyMeACoffeeIcon size={13} />
+            <span>Buy me a coffee</span>
+          </a>
         </nav>
       </div>
+      <p className="mt-2 text-center text-[11px] text-[#68545E]">
+        by {CREATOR_CREDIT_NAME}
+      </p>
     </footer>
   );
 }

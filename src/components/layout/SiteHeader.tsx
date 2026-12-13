@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   AddIcon,
+  BuyMeACoffeeIcon,
   ChevronRightIcon,
   CloseIcon,
   GiftIcon,
@@ -14,7 +15,13 @@ import {
   ShieldIcon,
   SparkIcon,
 } from '@/components/artwork';
-import { BRAND_MOTTO, BRAND_NAME, MEMORY_YEAR, WISH_YEAR } from '@/config/brand';
+import {
+  BRAND_MOTTO,
+  BRAND_NAME,
+  BUY_ME_A_COFFEE_URL,
+  MEMORY_YEAR,
+  WISH_YEAR,
+} from '@/config/brand';
 import { buttonClasses } from '@/components/ui/Button';
 import { MotionToggleButton } from '@/components/ui/MotionPreferenceProvider';
 
@@ -303,6 +310,22 @@ export function SiteHeader({
                   <span>{isSignedIn ? 'Account' : 'Sign in'}</span>
                   <ChevronRightIcon size={15} className="text-[#c2d4cd]" />
                 </Link>
+
+                <a
+                  href={BUY_ME_A_COFFEE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={closeForNavigation}
+                  className="flex items-center justify-between gap-3 px-4 py-3 text-sm yw-font-display font-medium text-[#FFDD00] hover:bg-white/10 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#FFDD00] text-[#0D0C22]">
+                      <BuyMeACoffeeIcon size={15} />
+                    </span>
+                    <span>Buy me a coffee</span>
+                  </span>
+                  <ChevronRightIcon size={15} className="text-[#FFDD00]/80" />
+                </a>
               </nav>
 
               <div className="mt-4 pt-3.5 border-t border-white/10 flex items-center justify-between gap-2">
@@ -354,6 +377,17 @@ export function SiteHeader({
           </Link>
 
           <div className="flex items-center gap-1.5">
+            <a
+              href={BUY_ME_A_COFFEE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Buy me a coffee"
+              title="Buy me a coffee"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E5C400] bg-[#FFDD00] text-[#0D0C22] shadow-[0_4px_12px_-4px_rgba(0,0,0,0.35)] hover:bg-[#FFE53B] active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFDD00]"
+            >
+              <BuyMeACoffeeIcon size={18} />
+            </a>
+
             <Link
               href={quickLink.href}
               aria-current={isActivePath(quickLink.href) ? 'page' : undefined}
