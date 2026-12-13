@@ -2,17 +2,37 @@ import fs from "node:fs";
 import path from "node:path";
 import { createElement as h } from "react";
 import { ImageResponse } from "next/og";
+import QRCode from "qrcode";
 import sharp from "sharp";
 import { BRAND_MOTTO, BRAND_NAME, MEMORY_YEAR, WISH_YEAR } from "@/config/brand";
 import { hashToken } from "@/lib/security/tokens";
+import { getSiteUrl } from "@/lib/seo/metadata";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isAdminConfigured } from "@/lib/supabase/config";
 import type { LayoutKey, VisibilityMode, WallStatus } from "@/types/yearwoven";
 
 export type WallShareMode = "wall" | "contribute" | "reveal";
+export type StoryStyleKey = "prompt" | "counter" | "countdown";
 
 export interface WallSharePreview {
   recipientName: string | null;
+  layoutKey: LayoutKey;
+  isOpaque: boolean;
+}
+
+export interface WallStoryPreview extends WallSharePreview {
+  slug: string | null;
+  giftCount: number;
+  revealAt: string | null;
+}
+
+export interface WallStoryCopy {
+  eyebrow: string;
+  headline: string;
+  subline: string;
+  stickerTitle: string;
+  stickerHint: string;
+  sceneName: string;
   layoutKey: LayoutKey;
   isOpaque: boolean;
 }
@@ -199,6 +219,174 @@ export async function getWallSharePreviewBySlug(
     return toSharePreviewFromWallRow(data as MinimalWallPreviewRow);
   } catch {
     return { ...OPAQUE_PREVIEW };
+  }
+}
+
+export function normalizeStoryStyle(value: string | null | undefined): StoryStyleKey {
+  if (value === "counter" || value === "countdown" || value === "prompt") {
+    return value;
+  }
+  return "prompt";
+}
+
+function formatShortStoryRevealDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(ms));
+}
+
+export function buildWallStoryCopy(input: {
+  recipientDisplayName?: string | null;
+  layoutKey: LayoutKey;
+  style?: StoryStyleKey;
+  giftCount?: number;
+  revealAt?: string | null;
+  isOpaque?: boolean;
+}): WallStoryCopy {
+  const style = normalizeStoryStyle(input.style);
+
+  if (input.isOpaque) {
+    return {
+      eyebrow: `${BRAND_MOTTO.toUpperCase()} · ${MEMORY_YEAR} -> ${WISH_YEAR}`,
+      headline: `Deco my ${MEMORY_YEAR} keepsake!`,
+      subline: `Hang a free shining gift and wish me a happy ${WISH_YEAR}.`,
+      stickerTitle: "TAP HERE — PASTE LINK STICKER",
+      stickerHint: "Wish me a New Year (No sign-up needed)",
+      sceneName: "Wish Tree",
+      layoutKey: "wish_tree",
+      isOpaque: true,
+    };
+  }
+
+  const layoutKey = normalizeLayoutKey(input.layoutKey);
+  const sceneName = getSceneShareWord(layoutKey);
+  const safeName = sanitizeRecipientName(input.recipientDisplayName);
+  const count = Math.max(0, Math.floor(input.giftCount ?? 0));
+  const revealLabel = formatShortStoryRevealDate(input.revealAt);
+
+  if (style === "counter") {
+    const giftWord = count === 1 ? "friend already" : "friends already";
+    return {
+      eyebrow:
+        count > 0
+          ? `${count} ${count === 1 ? "GIFT" : "GIFTS"} HANGING NOW`
+          : `NEW ${MEMORY_YEAR} ${sceneName.toUpperCase()}`,
+      headline:
+        count > 0
+          ? `${count} ${giftWord} decorated ${safeName}'s ${sceneName}!`
+          : `Be the first to deco ${safeName}'s ${sceneName}!`,
+      subline: `Add your free shining gift, photo, or ${WISH_YEAR} wish before it fills up!`,
+      stickerTitle: "TAP HERE — PASTE LINK STICKER",
+      stickerHint: `Add yours to ${safeName}'s ${sceneName}`,
+      sceneName,
+      layoutKey,
+      isOpaque: false,
+    };
+  }
+
+  if (style === "countdown") {
+    return {
+      eyebrow: revealLabel ? `OPENS ${revealLabel.toUpperCase()}` : `SECRET ${WISH_YEAR} REVEAL`,
+      headline: revealLabel
+        ? `Unwrapping ${revealLabel} for ${safeName}!`
+        : `Leave a secret ${WISH_YEAR} note for ${safeName}!`,
+      subline: revealLabel
+        ? `Drop a free gift, photo, or secret wish on ${safeName}'s ${sceneName} before reveal day.`
+        : `Your gift stays wrapped on ${safeName}'s ${sceneName} — wish them a bright ${WISH_YEAR}!`,
+      stickerTitle: "TAP HERE — PASTE LINK STICKER",
+      stickerHint: "Hang a secret gift before unlock",
+      sceneName,
+      layoutKey,
+      isOpaque: false,
+    };
+  }
+
+  return {
+    eyebrow: `${BRAND_MOTTO.toUpperCase()} · ${MEMORY_YEAR} -> ${WISH_YEAR}`,
+    headline: `Deco ${safeName}'s ${sceneName}!`,
+    subline: `Wish me a New Year! Hang a free shining gift, photo, or secret ${WISH_YEAR} wish.`,
+    stickerTitle: "TAP HERE — PASTE LINK STICKER",
+    stickerHint: "No account needed · 26 free gifts",
+    sceneName,
+    layoutKey,
+    isOpaque: false,
+  };
+}
+
+/**
+ * Looks up minimal public Story metadata (recipient name, layout, reveal date, and published gift count).
+ * Never exposes contribution contents, photos, PINs, emails, or creator IDs, and returns an opaque fallback
+ * if the wall is missing, inactive, or creator-only.
+ */
+export async function getWallStoryPreviewBySlug(
+  slug: string
+): Promise<WallStoryPreview> {
+  const opaque: WallStoryPreview = {
+    ...OPAQUE_PREVIEW,
+    slug: null,
+    giftCount: 0,
+    revealAt: null,
+  };
+
+  const trimmedSlug = slug.trim();
+  if (!trimmedSlug || trimmedSlug.length < 16 || trimmedSlug.length > 128) {
+    return opaque;
+  }
+
+  if (!isAdminConfigured()) {
+    return opaque;
+  }
+
+  try {
+    const admin = createSupabaseAdminClient();
+    if (!admin) {
+      return opaque;
+    }
+
+    const { data, error } = await admin
+      .from("walls")
+      .select("id, recipient_display_name, layout_key, status, visibility_mode, reveal_at")
+      .eq("random_slug", trimmedSlug)
+      .maybeSingle();
+
+    if (error || !data) {
+      return opaque;
+    }
+
+    const row = data as MinimalWallPreviewRow & {
+      id?: string | null;
+      reveal_at?: string | null;
+    };
+    const basePreview = toSharePreviewFromWallRow(row);
+    if (basePreview.isOpaque || !row.id) {
+      return opaque;
+    }
+
+    let giftCount = 0;
+    try {
+      const { count } = await admin
+        .from("contributions")
+        .select("id", { count: "exact", head: true })
+        .eq("wall_id", row.id)
+        .eq("moderation_status", "published");
+      giftCount = typeof count === "number" && Number.isFinite(count) ? count : 0;
+    } catch {
+      giftCount = 0;
+    }
+
+    return {
+      ...basePreview,
+      slug: trimmedSlug,
+      giftCount,
+      revealAt: row.reveal_at ?? null,
+    };
+  } catch {
+    return opaque;
   }
 }
 
@@ -601,8 +789,17 @@ export async function renderWallShareOgImage(preview: {
     }
   );
 
-  // Compress to a < 200 KB indexed PNG so WhatsApp (300 KB cap), Instagram, Telegram,
-  // and iMessage always display the wall/tree/house thumbnail automatically on link paste.
+  return compressShareImageResponse(
+    rawResponse,
+    "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400"
+  );
+}
+
+async function compressShareImageResponse(
+  rawResponse: ImageResponse,
+  cacheControl: string,
+  extraHeaders?: Record<string, string>
+): Promise<Response> {
   try {
     const rawBuffer = Buffer.from(await rawResponse.arrayBuffer());
     const optimizedPng = await sharp(rawBuffer)
@@ -614,11 +811,338 @@ export async function renderWallShareOgImage(preview: {
       headers: {
         "Content-Type": "image/png",
         "Content-Length": String(optimizedPng.byteLength),
-        "Cache-Control":
-          "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400",
+        "Cache-Control": cacheControl,
+        ...extraHeaders,
       },
     });
   } catch {
     return rawResponse;
   }
+}
+
+/**
+ * Renders a 9:16 (1080x1920) vertical Instagram Story PNG featuring the wall's 3D scene,
+ * selected story style copy, optional scannable QR code, and a Link Sticker placement zone.
+ */
+export async function renderWallStoryImage(
+  preview: WallStoryPreview & { style?: StoryStyleKey; siteUrl?: string }
+): Promise<Response> {
+  const effectiveLayout = preview.isOpaque
+    ? "wish_tree"
+    : normalizeLayoutKey(preview.layoutKey);
+
+  const style = normalizeStoryStyle(preview.style);
+  const copy = buildWallStoryCopy({
+    recipientDisplayName: preview.recipientName,
+    layoutKey: effectiveLayout,
+    style,
+    giftCount: preview.giftCount,
+    revealAt: preview.revealAt,
+    isOpaque: preview.isOpaque,
+  });
+
+  const sceneDataUrl = getSceneDataUrl(effectiveLayout);
+  const resolvedSiteUrl = (preview.siteUrl || getSiteUrl()).replace(/\/+$/, "");
+  const displayDomain = resolvedSiteUrl.replace(/^https?:\/\//, "");
+
+  let qrDataUrl: string | null = null;
+  if (!copy.isOpaque && preview.slug) {
+    try {
+      const shareTarget = `${resolvedSiteUrl}/w/${encodeURIComponent(preview.slug)}`;
+      qrDataUrl = await QRCode.toDataURL(shareTarget, {
+        width: 170,
+        margin: 1,
+        color: {
+          dark: "#0b2522",
+          light: "#fff9f2",
+        },
+      });
+    } catch {
+      qrDataUrl = null;
+    }
+  }
+
+  const headlineFontSize = copy.headline.length > 34 ? "60px" : "70px";
+
+  const sceneFrameContent = sceneDataUrl
+    ? h("img", {
+        src: sceneDataUrl,
+        width: 580,
+        height: 774,
+        alt: copy.sceneName,
+        style: {
+          width: "580px",
+          height: "774px",
+          borderRadius: "36px",
+          objectFit: "cover",
+        },
+      })
+    : renderInlineGiftSvg(320, 350);
+
+  const rawResponse = new ImageResponse(
+    h(
+      "div",
+      {
+        style: {
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "space-between",
+          backgroundColor: "#0b2522",
+          backgroundImage:
+            "radial-gradient(circle at 22% 16%, rgba(210, 181, 121, 0.24), transparent 44%), radial-gradient(circle at 82% 82%, rgba(199, 68, 73, 0.25), transparent 48%)",
+          color: "#f5f8f4",
+          padding: "108px 72px 96px",
+          fontFamily:
+            "system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+          position: "relative",
+        },
+      },
+      // Outer warm gold Story border
+      h("div", {
+        style: {
+          position: "absolute",
+          inset: "36px",
+          border: "3px solid rgba(210, 181, 121, 0.42)",
+          borderRadius: "48px",
+          display: "flex",
+        },
+      }),
+      // Top header badge + Story headline + subline
+      h(
+        "div",
+        {
+          style: {
+            width: "100%",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            textAlign: "center",
+            gap: "24px",
+          },
+        },
+        h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              alignItems: "center",
+              gap: "12px",
+              padding: "14px 28px",
+              borderRadius: "999px",
+              border: "2px solid rgba(228, 202, 144, 0.55)",
+              backgroundColor: "rgba(255, 255, 255, 0.08)",
+              fontSize: "24px",
+              fontWeight: 700,
+              letterSpacing: "0.14em",
+              color: "#e4ca90",
+            },
+          },
+          renderSparkleStarSvg(),
+          h("span", { style: { display: "flex" } }, copy.eyebrow)
+        ),
+        h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              justifyContent: "center",
+              fontSize: headlineFontSize,
+              fontWeight: 800,
+              lineHeight: 1.12,
+              color: "#fff9f2",
+              maxWidth: "880px",
+            },
+          },
+          copy.headline
+        ),
+        h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              justifyContent: "center",
+              fontSize: "30px",
+              lineHeight: 1.4,
+              color: "#c6dad3",
+              maxWidth: "840px",
+            },
+          },
+          copy.subline
+        )
+      ),
+      // Middle 3D scene card with floating gift badge
+      h(
+        "div",
+        {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            position: "relative",
+          },
+        },
+        h(
+          "div",
+          {
+            style: {
+              width: "612px",
+              height: "806px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: "46px",
+              padding: "16px",
+              backgroundColor: "rgba(255, 255, 255, 0.07)",
+              border: "3px solid rgba(228, 202, 144, 0.72)",
+              boxShadow: "0 28px 64px rgba(0, 0, 0, 0.48)",
+            },
+          },
+          sceneFrameContent
+        ),
+        h(
+          "div",
+          {
+            style: {
+              position: "absolute",
+              right: "-54px",
+              bottom: "44px",
+              width: "126px",
+              height: "126px",
+              borderRadius: "34px",
+              backgroundColor: "#12332d",
+              border: "3px solid rgba(228, 202, 144, 0.78)",
+              boxShadow: "0 16px 36px rgba(0, 0, 0, 0.45)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            },
+          },
+          renderInlineGiftSvg(88, 94)
+        )
+      ),
+      // Bottom third: dedicated Link Sticker target zone + optional mini QR code
+      h(
+        "div",
+        {
+          style: {
+            width: "100%",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: "24px",
+          },
+        },
+        h(
+          "div",
+          {
+            style: {
+              width: "100%",
+              maxWidth: "860px",
+              borderRadius: "34px",
+              border: "3px dashed rgba(228, 202, 144, 0.75)",
+              backgroundColor: "rgba(255, 249, 242, 0.08)",
+              padding: "30px 36px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: qrDataUrl ? "space-between" : "center",
+              gap: "24px",
+            },
+          },
+          h(
+            "div",
+            {
+              style: {
+                display: "flex",
+                flexDirection: "column",
+                alignItems: qrDataUrl ? "flex-start" : "center",
+                gap: "10px",
+                flex: 1,
+              },
+            },
+            h(
+              "div",
+              {
+                style: {
+                  backgroundColor: "#c74449",
+                  color: "#ffffff",
+                  padding: "12px 26px",
+                  borderRadius: "999px",
+                  fontSize: "24px",
+                  fontWeight: 800,
+                  letterSpacing: "0.06em",
+                  display: "flex",
+                },
+              },
+              copy.stickerTitle
+            ),
+            h(
+              "div",
+              {
+                style: {
+                  fontSize: "26px",
+                  fontWeight: 600,
+                  color: "#f3dfb1",
+                  display: "flex",
+                },
+              },
+              copy.stickerHint
+            )
+          ),
+          qrDataUrl
+            ? h(
+                "div",
+                {
+                  style: {
+                    width: "136px",
+                    height: "136px",
+                    borderRadius: "22px",
+                    backgroundColor: "#fff9f2",
+                    padding: "10px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  },
+                },
+                h("img", {
+                  src: qrDataUrl,
+                  width: 116,
+                  height: 116,
+                  alt: "Scan to open wall",
+                  style: {
+                    width: "116px",
+                    height: "116px",
+                  },
+                })
+              )
+            : null
+        ),
+        h(
+          "div",
+          {
+            style: {
+              fontSize: "22px",
+              fontWeight: 600,
+              letterSpacing: "0.08em",
+              color: "#9db7ae",
+              display: "flex",
+            },
+          },
+          `${BRAND_NAME} · ${displayDomain}`
+        )
+      )
+    ),
+    {
+      width: 1080,
+      height: 1920,
+    }
+  );
+
+  return compressShareImageResponse(
+    rawResponse,
+    "public, max-age=120, s-maxage=120, stale-while-revalidate=600",
+    { "X-Robots-Tag": "noindex, nofollow, noarchive" }
+  );
 }

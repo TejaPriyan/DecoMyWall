@@ -36,6 +36,7 @@ import {
   recipientReveal,
 } from "@/config/brand";
 import { SharePreviewBanner } from "@/components/wall/SharePreviewBanner";
+import { InstagramStorySharePanel } from "@/components/wall/InstagramStorySharePanel";
 import { formatSupabaseAuthError } from "@/lib/supabase/auth-helpers";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { ApiErrorResponse, WallSummary } from "@/types/yearwoven";
@@ -623,6 +624,13 @@ export function DashboardClient() {
               slug={qrWall.random_slug}
               layoutKey={qrWall.layout_key}
               topperKey={qrWall.topper_key}
+              tone="paper"
+            />
+
+            <InstagramStorySharePanel
+              recipientName={qrWall.recipient_display_name}
+              slug={qrWall.random_slug}
+              layoutKey={qrWall.layout_key}
               tone="paper"
             />
 

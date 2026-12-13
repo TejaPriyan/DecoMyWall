@@ -7,8 +7,11 @@ import {
 } from "@/config/brand";
 import {
   buildWallShareCopy,
+  buildWallStoryCopy,
   getSceneShareWord,
+  normalizeStoryStyle,
   renderWallShareOgImage,
+  renderWallStoryImage,
 } from "@/lib/seo/wall-share";
 import { generateMetadata as generateWallMetadata } from "@/app/w/[slug]/page";
 import { generateMetadata as generateContributeMetadata } from "@/app/w/[slug]/contribute/page";
@@ -239,5 +242,96 @@ describe("SharePreviewBanner wiring contracts", () => {
     const dashboardSource = readSource("src/components/dashboard/DashboardClient.tsx");
     expect(dashboardSource).toContain("SharePreviewBanner");
     expect(dashboardSource).toContain("<SharePreviewBanner");
+  });
+});
+
+describe("Instagram Story cards (1080x1920) & Reply on Story", () => {
+  it("normalizes story styles and generates non-leaking story copy across all styles", () => {
+    expect(normalizeStoryStyle("prompt")).toBe("prompt");
+    expect(normalizeStoryStyle("counter")).toBe("counter");
+    expect(normalizeStoryStyle("countdown")).toBe("countdown");
+    expect(normalizeStoryStyle("invalid")).toBe("prompt");
+    expect(normalizeStoryStyle(null)).toBe("prompt");
+
+    const counterCopy = buildWallStoryCopy({
+      recipientDisplayName: "Maya",
+      layoutKey: "wish_tree",
+      style: "counter",
+      giftCount: 7,
+      isOpaque: false,
+    });
+    expect(counterCopy.eyebrow).toContain("7 GIFTS");
+    expect(counterCopy.headline).toContain("7 friends already");
+    expect(counterCopy.headline).toContain("Maya");
+    expect(EMOJI_REGEX.test(`${counterCopy.headline} ${counterCopy.subline}`)).toBe(false);
+
+    const countdownCopy = buildWallStoryCopy({
+      recipientDisplayName: "Sam",
+      layoutKey: "constellation",
+      style: "countdown",
+      revealAt: "2027-01-01T00:00:00.000Z",
+      isOpaque: false,
+    });
+    expect(countdownCopy.eyebrow).toContain("OPENS");
+    expect(countdownCopy.headline).toContain("Sam");
+    expect(EMOJI_REGEX.test(`${countdownCopy.headline} ${countdownCopy.subline}`)).toBe(false);
+
+    const opaqueCopy = buildWallStoryCopy({
+      recipientDisplayName: "SecretNameShouldNotLeak",
+      layoutKey: "memory_wall",
+      style: "counter",
+      giftCount: 42,
+      revealAt: "2027-01-01T00:00:00.000Z",
+      isOpaque: true,
+    });
+    expect(opaqueCopy.isOpaque).toBe(true);
+    expect(opaqueCopy.headline).not.toContain("SecretNameShouldNotLeak");
+    expect(opaqueCopy.headline).not.toContain("42");
+    expect(opaqueCopy.eyebrow).not.toContain("42");
+  });
+
+  it("renders valid 9:16 PNGs for all story styles and opaque fallback", async () => {
+    for (const style of ["prompt", "counter", "countdown"] as const) {
+      const response = await renderWallStoryImage({
+        recipientName: "Maya",
+        layoutKey: "wish_tree",
+        slug: "test-slug-1234567890",
+        giftCount: 5,
+        revealAt: "2027-01-01T00:00:00.000Z",
+        isOpaque: false,
+        style,
+        siteUrl: "https://decomywall.vercel.app",
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain("image/png");
+      expect(response.headers.get("x-robots-tag")).toContain("noindex");
+
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      expect(bytes.length).toBeGreaterThan(100);
+      expect(bytes[0]).toBe(0x89);
+      expect(bytes[1]).toBe(0x50);
+      expect(bytes[2]).toBe(0x4e);
+      expect(bytes[3]).toBe(0x47);
+    }
+  });
+
+  it("wires InstagramStorySharePanel and GiftReplyStoryModal cleanly across UI flows", () => {
+    const storyPanelSource = readSource("src/components/wall/InstagramStorySharePanel.tsx");
+    expect(storyPanelSource).toContain("/story-image?style=");
+
+    const wizardSource = readSource("src/components/wizard/ShareCreatedWallsStep.tsx");
+    expect(wizardSource).toContain("<InstagramStorySharePanel");
+
+    const modalSource = readSource("src/components/wall/ShareWallModal.tsx");
+    expect(modalSource).toContain("<InstagramStorySharePanel");
+
+    const dashboardSource = readSource("src/components/dashboard/DashboardClient.tsx");
+    expect(dashboardSource).toContain("<InstagramStorySharePanel");
+
+    const unwrapSource = readSource("src/components/wall/GiftUnwrapModal.tsx");
+    expect(unwrapSource).toContain("Reply on Story");
+
+    const wallExpSource = readSource("src/components/wall/WallExperience.tsx");
+    expect(wallExpSource).toContain("<GiftReplyStoryModal");
   });
 });

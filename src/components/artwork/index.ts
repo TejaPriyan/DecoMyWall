@@ -50,6 +50,7 @@ export {
   UserIcon,
   GoogleGlyphIcon,
   BuyMeACoffeeIcon,
+  StoryCardIcon,
   type IconProps,
 } from './Icons';
 

@@ -42,6 +42,7 @@ import type {
 import { AccessibleListView } from './AccessibleListView';
 import { CuteWallStage, GIFTS_PER_STAGE_PAGE } from './CuteWallStage';
 import { DemoGiftModal } from './DemoGiftModal';
+import { GiftReplyStoryModal } from './GiftReplyStoryModal';
 import { GiftUnwrapModal } from './GiftUnwrapModal';
 import { PhotoLightbox, type PhotoLightboxState } from './PhotoLightbox';
 import { PinGate } from './PinGate';
@@ -266,6 +267,8 @@ export function WallExperience({
   const [selectedGiftId, setSelectedGiftId] = React.useState<string | null>(null);
   const [lightboxState, setLightboxState] = React.useState<PhotoLightboxState | null>(null);
   const [reportingContribution, setReportingContribution] =
+    React.useState<PublicContributionDTO | null>(null);
+  const [replyStoryContribution, setReplyStoryContribution] =
     React.useState<PublicContributionDTO | null>(null);
   const [shareOpen, setShareOpen] = React.useState(false);
   const [ownerToolsOpen, setOwnerToolsOpen] = React.useState(false);
@@ -820,7 +823,18 @@ export function WallExperience({
         }}
         onOpenLightbox={handleOpenLightbox}
         onReport={setReportingContribution}
+        onReplyStory={setReplyStoryContribution}
         onHangDemoGift={isSample ? () => setDemoModalOpen(true) : undefined}
+      />
+
+      <GiftReplyStoryModal
+        open={Boolean(replyStoryContribution)}
+        onClose={() => setReplyStoryContribution(null)}
+        contribution={replyStoryContribution}
+        recipientName={wall.recipient_display_name}
+        slug={wall.random_slug}
+        layoutKey={wall.layout_key}
+        isSample={isSample}
       />
 
       {/* 2026 Rewind, Search/Filter, Tiny Plans & Accessible List Drawer */}

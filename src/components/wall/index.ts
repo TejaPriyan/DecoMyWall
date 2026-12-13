@@ -41,6 +41,19 @@ export type { PinGateProps } from './PinGate';
 export { ShareWallModal } from './ShareWallModal';
 export type { ShareWallModalProps } from './ShareWallModal';
 
+export {
+  InstagramStorySharePanel,
+  InstagramStoryShareModal,
+  InstagramStoryGuide,
+} from './InstagramStorySharePanel';
+export type {
+  InstagramStorySharePanelProps,
+  InstagramStoryShareModalProps,
+} from './InstagramStorySharePanel';
+
+export { GiftReplyStoryModal } from './GiftReplyStoryModal';
+export type { GiftReplyStoryModalProps } from './GiftReplyStoryModal';
+
 export { SurpriseRevealBanner } from './SurpriseRevealBanner';
 export type { SurpriseRevealBannerProps } from './SurpriseRevealBanner';
 

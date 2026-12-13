@@ -17,6 +17,7 @@ import {
 } from '@/config/brand';
 import type { LayoutKey, PublicWallDTO, TopperKey } from '@/types/yearwoven';
 import { SharePreviewBanner } from './SharePreviewBanner';
+import { InstagramStorySharePanel } from './InstagramStorySharePanel';
 import { buildWallAbsoluteUrl } from './wall-utils';
 
 export interface ShareWallModalProps {
@@ -170,6 +171,13 @@ export function ShareWallModal({
           slug={wall.random_slug}
           layoutKey={wall.layout_key}
           topperKey={wall.topper_key}
+          tone="paper"
+        />
+
+        <InstagramStorySharePanel
+          recipientName={wall.recipient_display_name}
+          slug={wall.random_slug}
+          layoutKey={wall.layout_key}
           tone="paper"
         />
 

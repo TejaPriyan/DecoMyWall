@@ -11,6 +11,7 @@ import {
   LockIcon,
   SlidersIcon,
   SparkIcon,
+  StoryCardIcon,
 } from '@/components/artwork';
 import { Button, buttonClasses, Modal } from '@/components/ui';
 import {
@@ -45,6 +46,7 @@ export interface GiftUnwrapModalProps {
   onSelectNext?: () => void;
   onOpenLightbox: (media: PublicMediaDTO[], startIndex: number, authorLabel: string) => void;
   onReport?: (contribution: PublicContributionDTO) => void;
+  onReplyStory?: (contribution: PublicContributionDTO) => void;
   onHangDemoGift?: () => void;
 }
 
@@ -63,6 +65,7 @@ export function GiftUnwrapModal({
   onSelectNext,
   onOpenLightbox,
   onReport,
+  onReplyStory,
   onHangDemoGift,
 }: GiftUnwrapModalProps) {
   const [nowMs, setNowMs] = React.useState<number | null>(null);
@@ -145,7 +148,22 @@ export function GiftUnwrapModal({
             <div />
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!isSealed && onReplyStory ? (
+              <Button
+                type="button"
+                variant="gold"
+                size="sm"
+                leftIcon={<StoryCardIcon size={14} />}
+                onClick={() => {
+                  onClose();
+                  onReplyStory(contribution);
+                }}
+              >
+                Reply on Story
+              </Button>
+            ) : null}
+
             {!isSealed && !isCreator && onReport ? (
               <Button
                 type="button"

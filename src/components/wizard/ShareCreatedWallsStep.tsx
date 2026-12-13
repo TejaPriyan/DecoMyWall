@@ -22,6 +22,7 @@ import {
   buttonClasses,
 } from "@/components/ui";
 import { SharePreviewBanner } from "@/components/wall/SharePreviewBanner";
+import { InstagramStorySharePanel } from "@/components/wall/InstagramStorySharePanel";
 import {
   BRAND_NAME,
   contributorInvite,
@@ -294,6 +295,14 @@ export function ShareCreatedWallsStep({
                 slug={wall.random_slug}
                 layoutKey={wall.layout_key}
                 topperKey={wall.topper_key}
+                tone="dark"
+              />
+
+              {/* 9:16 Instagram Story card + 1-tap Share / Link Sticker guide */}
+              <InstagramStorySharePanel
+                recipientName={wall.recipient_display_name}
+                slug={wall.random_slug}
+                layoutKey={wall.layout_key}
                 tone="dark"
               />
 

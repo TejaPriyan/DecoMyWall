@@ -563,3 +563,14 @@ export function BuyMeACoffeeIcon({
     </svg>
   );
 }
+
+export function StoryCardIcon(props: IconProps) {
+  return (
+    <IconShell {...props}>
+      <rect x="6.5" y="3" width="11" height="18" rx="2.5" />
+      <circle cx="12" cy="11" r="2.6" />
+      <circle cx="14.9" cy="6.6" r="0.8" fill="currentColor" stroke="none" />
+      <path d="M9.2 17.2h5.6" />
+    </IconShell>
+  );
+}
