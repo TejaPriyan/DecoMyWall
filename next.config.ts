@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   compress: true,
   reactStrictMode: true,
   poweredByHeader: false,
+  // Emit OpenGraph & Twitter meta tags synchronously in <head> (never streamed at end of <body>)
+  // so WhatsApp, Instagram, Telegram, iMessage, and SMS always attach the wall image preview.
+  htmlLimitedBots: /.*/,
   images: {
     unoptimized: true,
   },

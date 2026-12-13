@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createElement as h } from "react";
 import { ImageResponse } from "next/og";
+import sharp from "sharp";
 import { BRAND_MOTTO, BRAND_NAME, MEMORY_YEAR, WISH_YEAR } from "@/config/brand";
 import { hashToken } from "@/lib/security/tokens";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -155,8 +156,8 @@ export function buildWallShareCopy(input: WallShareCopyInput): WallShareCopy {
   }
 
   return {
-    title: `Deco ${safeName}'s ${sceneName} — Send me gifts!`,
-    description: `Tap to hang free shining gifts, chocolates, ${MEMORY_YEAR} memories, and secret ${WISH_YEAR} wishes on ${safeName}'s ${sceneName}. No sign-up needed!`,
+    title: `Deco ${safeName}'s ${sceneName} — Wish me a New Year!`,
+    description: `Deco my wall and wish ${safeName} a New Year! Tap to hang free shining gifts, photos, and secret ${WISH_YEAR} wishes on this ${sceneName}.`,
     sceneName,
     layoutKey,
     isOpaque: false,
@@ -357,7 +358,7 @@ export async function renderWallShareOgImage(preview: {
   layoutKey: LayoutKey;
   mode: WallShareMode;
   isOpaque: boolean;
-}): Promise<ImageResponse> {
+}): Promise<Response> {
   const effectiveLayout = preview.isOpaque
     ? "wish_tree"
     : normalizeLayoutKey(preview.layoutKey);
@@ -382,13 +383,13 @@ export async function renderWallShareOgImage(preview: {
     ? `Hang free shining gifts, ${MEMORY_YEAR} memories, and secret ${WISH_YEAR} wishes on ${BRAND_NAME}.`
     : preview.mode === "reveal"
       ? `Friends decorated your ${copy.sceneName} with shining gifts and secret ${WISH_YEAR} wishes.`
-      : `Hang 26 free shining gifts, chocolates, and secret ${WISH_YEAR} wishes. No sign-up needed!`;
+      : `Deco my wall and wish me a New Year! Hang free gifts, photos, and secret ${WISH_YEAR} wishes.`;
 
   const ctaLabel = copy.isOpaque
     ? "Open keepsake"
     : preview.mode === "reveal"
       ? "Unwrap my gifts"
-      : "Send me a gift";
+      : "Wish me a New Year";
 
   const badgeLabel = copy.isOpaque
     ? `${BRAND_NAME} · Private Link`
@@ -411,7 +412,7 @@ export async function renderWallShareOgImage(preview: {
       })
     : renderInlineGiftSvg(210, 230);
 
-  return new ImageResponse(
+  const rawResponse = new ImageResponse(
     h(
       "div",
       {
@@ -599,4 +600,25 @@ export async function renderWallShareOgImage(preview: {
       height: 630,
     }
   );
+
+  // Compress to a < 200 KB indexed PNG so WhatsApp (300 KB cap), Instagram, Telegram,
+  // and iMessage always display the wall/tree/house thumbnail automatically on link paste.
+  try {
+    const rawBuffer = Buffer.from(await rawResponse.arrayBuffer());
+    const optimizedPng = await sharp(rawBuffer)
+      .png({ palette: true, quality: 82, compressionLevel: 9, effort: 7 })
+      .toBuffer();
+
+    return new Response(new Uint8Array(optimizedPng), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Content-Length": String(optimizedPng.byteLength),
+        "Cache-Control":
+          "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400",
+      },
+    });
+  } catch {
+    return rawResponse;
+  }
 }

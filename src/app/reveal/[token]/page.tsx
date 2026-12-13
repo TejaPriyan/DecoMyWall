@@ -47,6 +47,7 @@ export async function generateMetadata({
           url: ogImageUrl,
           width: 1200,
           height: 630,
+          type: 'image/png',
           alt: copy.title,
         },
       ],

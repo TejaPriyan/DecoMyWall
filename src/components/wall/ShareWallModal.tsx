@@ -11,6 +11,7 @@ import {
 } from '@/components/ui';
 import {
   contributorInvite,
+  contributorInviteText,
   getSceneShareLabel,
   recipientReveal,
 } from '@/config/brand';
@@ -61,6 +62,10 @@ export function ShareWallModal({
   const targetRevealUrl = revealUrl || wallUrl;
 
   const scene = getSceneShareLabel(wall.layout_key);
+  const contributorLead = contributorInviteText(
+    wall.recipient_display_name,
+    wall.layout_key
+  );
   const contributorMessage = contributorInvite(
     wall.recipient_display_name,
     contributeUrl,
@@ -72,8 +77,8 @@ export function ShareWallModal({
     if (!canNativeShare) return;
     try {
       await navigator.share({
-        title: `Deco ${wall.recipient_display_name}'s ${scene} — Send me gifts!`,
-        text: contributorMessage,
+        title: `Deco ${wall.recipient_display_name}'s ${scene} — Wish me a New Year!`,
+        text: contributorLead,
         url: contributeUrl,
       });
       setShareFeedback('Opened your device share sheet.');

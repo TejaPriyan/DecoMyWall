@@ -53,7 +53,7 @@ export const OPEN_WHEN_PROMPT_SUGGESTIONS = [
 ] as const;
 
 export const CONTRIBUTOR_INVITE_TEMPLATE =
-  "Deco my wall & send me gifts for 2026 -> 2027! Tap [name]'s wall to hang free shining gifts, chocolates, memories, or secret wishes (no account needed): [link]";
+  "Deco my wall — wish [name] a New Year! [link]";
 
 export const RECIPIENT_REVEAL_TEMPLATE =
   "A little collection of moments from the people who met you in 2026, and wishes we are carrying into 2027. Open your Yearwoven memory wall here: [link]";
@@ -65,21 +65,26 @@ export function getSceneShareLabel(layoutKey?: LayoutKey): string {
   return "wall";
 }
 
+export function contributorInviteText(
+  name: string,
+  layoutKey?: LayoutKey
+): string {
+  const safeName = name.trim() || "someone special";
+  if (layoutKey) {
+    const scene = getSceneShareLabel(layoutKey);
+    return `Deco my ${scene} — wish ${safeName} a New Year!`;
+  }
+  return `Deco my wall — wish ${safeName} a New Year!`;
+}
+
 export function contributorInvite(
   name: string,
   link: string,
   layoutKey?: LayoutKey
 ): string {
-  const safeName = name.trim() || "someone special";
   const safeLink = link.trim();
-  if (layoutKey) {
-    const scene = getSceneShareLabel(layoutKey);
-    return `Deco my ${scene} & send me gifts for 2026 -> 2027! Tap ${safeName}'s ${scene} to hang free shining gifts, chocolates, memories, or secret wishes (no account needed): ${safeLink}`;
-  }
-  return CONTRIBUTOR_INVITE_TEMPLATE.replace("[name]", safeName).replace(
-    "[link]",
-    safeLink
-  );
+  const lead = contributorInviteText(name, layoutKey);
+  return `${lead} ${safeLink}`;
 }
 
 export function recipientReveal(link: string, recipientName?: string): string {

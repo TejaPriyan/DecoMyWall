@@ -31,6 +31,7 @@ import {
   BRAND_NAME,
   MEMORY_YEAR,
   contributorInvite,
+  contributorInviteText,
   getSceneShareLabel,
   recipientReveal,
 } from "@/config/brand";
@@ -185,10 +186,9 @@ export function DashboardClient() {
     const scene = getSceneShareLabel(wall.layout_key);
     try {
       await navigator.share({
-        title: `Deco ${wall.recipient_display_name}'s ${scene} — Send me gifts!`,
-        text: contributorInvite(
+        title: `Deco ${wall.recipient_display_name}'s ${scene} — Wish me a New Year!`,
+        text: contributorInviteText(
           wall.recipient_display_name,
-          shareUrl,
           wall.layout_key
         ),
         url: shareUrl,

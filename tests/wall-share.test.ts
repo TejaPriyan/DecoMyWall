@@ -51,28 +51,26 @@ describe("scene share vocabulary and contributor invite", () => {
     const url = "https://decomywall.vercel.app/w/slug123";
 
     const wishTreeInvite = contributorInvite("Maya", url, "wish_tree");
-    expect(wishTreeInvite).toContain("Deco my Wish Tree & send me gifts");
-    expect(wishTreeInvite).toContain("Maya");
+    expect(wishTreeInvite).toContain("Deco my Wish Tree");
+    expect(wishTreeInvite).toContain("wish Maya a New Year!");
     expect(wishTreeInvite).toContain(url);
     expect(EMOJI_REGEX.test(wishTreeInvite)).toBe(false);
 
     const memoryWallInvite = contributorInvite("Maya", url, "memory_wall");
-    expect(memoryWallInvite).toContain("Deco my Cozy Wall & send me gifts");
-    expect(memoryWallInvite).toContain("Cozy Wall");
-    expect(memoryWallInvite).toContain("Maya");
+    expect(memoryWallInvite).toContain("Deco my Cozy Wall");
+    expect(memoryWallInvite).toContain("wish Maya a New Year!");
     expect(memoryWallInvite).toContain(url);
     expect(EMOJI_REGEX.test(memoryWallInvite)).toBe(false);
 
     const constellationInvite = contributorInvite("Maya", url, "constellation");
-    expect(constellationInvite).toContain("Deco my Gift House & send me gifts");
-    expect(constellationInvite).toContain("Gift House");
-    expect(constellationInvite).toContain("Maya");
+    expect(constellationInvite).toContain("Deco my Gift House");
+    expect(constellationInvite).toContain("wish Maya a New Year!");
     expect(constellationInvite).toContain(url);
     expect(EMOJI_REGEX.test(constellationInvite)).toBe(false);
 
     const defaultInvite = contributorInvite("Maya", url);
-    expect(defaultInvite).toContain("Deco my wall & send me gifts");
-    expect(defaultInvite).toContain("Maya");
+    expect(defaultInvite).toContain("Deco my wall");
+    expect(defaultInvite).toContain("wish Maya a New Year!");
     expect(defaultInvite).toContain(url);
     expect(EMOJI_REGEX.test(defaultInvite)).toBe(false);
   });
@@ -181,6 +179,7 @@ describe("renderWallShareOgImage", () => {
 
       const bytes = new Uint8Array(await response.arrayBuffer());
       expect(bytes.length).toBeGreaterThan(100);
+      expect(bytes.length).toBeLessThan(300 * 1024);
       expect(bytes[0]).toBe(0x89);
       expect(bytes[1]).toBe(0x50);
       expect(bytes[2]).toBe(0x4e);

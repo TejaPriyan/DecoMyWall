@@ -5,10 +5,8 @@ import Link from 'next/link';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
   CloseIcon,
   CuteGiftCharm,
   DeleteIcon,
@@ -28,7 +26,6 @@ import {
   Card,
   EmptyState,
   Input,
-  Select,
   Textarea,
   Toggle,
 } from '@/components/ui';
@@ -54,7 +51,6 @@ import {
   MAX_PHOTO_SIZE_BYTES,
   MEMORY_YEAR,
   MESSAGE_FONTS,
-  MONTHS,
   OPEN_WHEN_PROMPT_SUGGESTIONS,
   ORNAMENTS,
   PAPER_STYLES,
@@ -222,13 +218,12 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
   const [isAnonymous, setIsAnonymous] = React.useState(false);
   const [memoryText, setMemoryText] = React.useState('');
   const [wishText, setWishText] = React.useState('');
-  const [memoryMonth, setMemoryMonth] = React.useState('');
-  const [memoryDateLabel, setMemoryDateLabel] = React.useState('');
   const [sharedPlanText, setSharedPlanText] = React.useState('');
   const [openWhenPrompt, setOpenWhenPrompt] = React.useState('');
   const [openWhenText, setOpenWhenText] = React.useState('');
   const [openWhenRevealLocal, setOpenWhenRevealLocal] = React.useState('');
   const [showExtrasDrawer, setShowExtrasDrawer] = React.useState(false);
+  const [showScrollDownHint, setShowScrollDownHint] = React.useState(false);
   const [consentAccepted, setConsentAccepted] = React.useState(false);
   const [wantOwnWall, setWantOwnWall] = React.useState(true);
 
@@ -254,6 +249,33 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
     };
   }, []);
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || step !== 1 || submissionResult) {
+      setShowScrollDownHint(false);
+      return;
+    }
+
+    const updateScrollHint = () => {
+      const remaining =
+        document.documentElement.scrollHeight -
+        (window.scrollY + window.innerHeight);
+      setShowScrollDownHint(remaining > 90);
+    };
+
+    updateScrollHint();
+    window.addEventListener('scroll', updateScrollHint, { passive: true });
+    window.addEventListener('resize', updateScrollHint);
+    return () => {
+      window.removeEventListener('scroll', updateScrollHint);
+      window.removeEventListener('resize', updateScrollHint);
+    };
+  }, [step, submissionResult, showExtrasDrawer, photos.length]);
+
+  const handleScrollDown = () => {
+    if (typeof window === 'undefined') return;
+    window.scrollBy({ top: 340, behavior: 'smooth' });
+  };
+
   // Load harmless browser text draft on mount
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -274,8 +296,6 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
       setIsAnonymous(wall.allow_anonymous ? Boolean(parsed.isAnonymous) : false);
       setMemoryText(parsed.memoryText ?? '');
       setWishText(parsed.wishText ?? '');
-      setMemoryMonth(parsed.memoryMonth ?? '');
-      setMemoryDateLabel(parsed.memoryDateLabel ?? '');
       setSharedPlanText(parsed.sharedPlanText ?? '');
       setOpenWhenPrompt(parsed.openWhenPrompt ?? '');
       setOpenWhenText(parsed.openWhenText ?? '');
@@ -316,8 +336,7 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
         wishText.trim() ||
         sharedPlanText.trim() ||
         openWhenText.trim() ||
-        openWhenPrompt.trim() ||
-        memoryDateLabel.trim()
+        openWhenPrompt.trim()
     );
     try {
       if (!hasContent) {
@@ -329,8 +348,8 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
         isAnonymous: wall.allow_anonymous ? isAnonymous : false,
         memoryText,
         wishText,
-        memoryMonth,
-        memoryDateLabel,
+        memoryMonth: '',
+        memoryDateLabel: '',
         sharedPlanText,
         openWhenPrompt,
         openWhenText,
@@ -351,8 +370,6 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
     isAnonymous,
     memoryText,
     wishText,
-    memoryMonth,
-    memoryDateLabel,
     sharedPlanText,
     openWhenPrompt,
     openWhenText,
@@ -379,8 +396,6 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
     setIsAnonymous(EMPTY_DRAFT.isAnonymous);
     setMemoryText(EMPTY_DRAFT.memoryText);
     setWishText(EMPTY_DRAFT.wishText);
-    setMemoryMonth(EMPTY_DRAFT.memoryMonth);
-    setMemoryDateLabel(EMPTY_DRAFT.memoryDateLabel);
     setSharedPlanText(EMPTY_DRAFT.sharedPlanText);
     setOpenWhenPrompt(EMPTY_DRAFT.openWhenPrompt);
     setOpenWhenText(EMPTY_DRAFT.openWhenText);
@@ -738,8 +753,8 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
           : null,
         open_when_text: openWhenText.trim() || null,
         open_when_reveal_at: openWhenRevealIso,
-        memory_month: memoryMonth ? Number(memoryMonth) : null,
-        memory_date_label: memoryDateLabel.trim() || null,
+        memory_month: null,
+        memory_date_label: null,
         ornament_variant: ornamentVariant,
         message_font: messageFont,
         paper_style: paperStyle,
@@ -822,10 +837,6 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
     wall.allow_anonymous && isAnonymous
       ? 'Secret friend'
       : displayName.trim() || `A friend from ${MEMORY_YEAR}`;
-
-  const monthPreviewLabel = memoryMonth
-    ? MONTHS[Number(memoryMonth) - 1]?.yearLabel ?? ''
-    : memoryDateLabel.trim();
 
   return (
     <div className="flex-1 flex flex-col min-h-[100dvh] px-4 py-4 text-[#f5f8f4]">
@@ -1055,31 +1066,122 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
               )}
             </div>
 
-            {/* Below-card DecoMyTree Controls on dark-pine canvas */}
+            {/* Below-card DecoMyTree Controls on dark-pine canvas:
+                Order: 1. Add Photos (always visible) -> 2. Hide my name -> 3. Open-When Envelope & Tiny Plan */}
             <div className="rounded-[20px] border border-white/15 bg-white/[0.06] p-4 space-y-3.5 [color-scheme:dark]">
-              {wall.allow_anonymous ? (
-                <Toggle
-                  label="Hide my name"
-                  description={`Your tag will say "Secret" instead of your nickname.`}
-                  checked={isAnonymous}
-                  onChange={(checked) => {
-                    setIsAnonymous(checked);
-                    if (checked) {
-                      setFieldErrors((prev) => {
-                        const next = { ...prev };
-                        delete next.display_name;
-                        return next;
-                      });
-                    }
-                  }}
-                />
-              ) : (
-                <p className="text-xs text-[#c2d4cd]">
-                  This wall asks everyone to include their name so {wall.recipient_display_name} knows who wrote each note.
-                </p>
-              )}
+              {wall.allow_photos ? (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f5f8f4]">
+                      <PhotoIcon size={15} className="text-[#d2b579]" />
+                      <span>Add Photos (up to {MAX_PHOTOS_PER_CONTRIBUTION})</span>
+                    </p>
+                    <span className="text-[0.68rem] text-[#c2d4cd]">
+                      Optional &middot; EXIF stripped
+                    </span>
+                  </div>
 
-              {/* Expandable + Photos, 2026 Month, Tiny Plan & Open-When drawer */}
+                  {photoError ? <Alert variant="error">{photoError}</Alert> : null}
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <input
+                      ref={fileInputRef}
+                      id="contribute-photo-upload"
+                      name="photos"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      onChange={handlePhotoFilesSelected}
+                      className="sr-only"
+                      aria-label="Choose up to 3 JPEG, PNG, or WebP photos"
+                    />
+                    <Button
+                      type="button"
+                      variant="gold"
+                      size="sm"
+                      leftIcon={<UploadIcon size={14} />}
+                      disabled={
+                        photos.length >= MAX_PHOTOS_PER_CONTRIBUTION || submitting
+                      }
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      {photos.length === 0
+                        ? 'Add photos'
+                        : `Add photo (${photos.length}/${MAX_PHOTOS_PER_CONTRIBUTION})`}
+                    </Button>
+                    <span className="text-[0.7rem] text-[#c2d4cd]">
+                      JPEG, PNG, or WebP &le; 5 MB
+                    </span>
+                  </div>
+
+                  {photos.length > 0 ? (
+                    <div className="space-y-2 pt-0.5">
+                      {photos.map((photo, idx) => (
+                        <div
+                          key={photo.id}
+                          className="flex gap-2.5 rounded-[14px] border border-white/15 bg-black/25 p-2.5"
+                        >
+                          <img
+                            src={photo.previewUrl}
+                            alt={photo.altText || `Photo ${idx + 1} preview`}
+                            className="h-16 w-16 shrink-0 rounded-[10px] object-cover border border-white/15"
+                          />
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <Input
+                              id={`contribute-photo-alt-${idx}`}
+                              name={`photoAlt_${idx}`}
+                              label={`Photo ${idx + 1} caption`}
+                              value={photo.altText}
+                              onChange={(e) =>
+                                handleUpdatePhotoAlt(photo.id, e.target.value)
+                              }
+                              maxLength={FIELD_LIMITS.photoAltText}
+                              placeholder="Optional photo caption"
+                            />
+                            <div className="flex items-center justify-between text-[0.68rem] text-[#c2d4cd]">
+                              <span>{formatFileSize(photo.file.size)}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemovePhoto(photo.id)}
+                                className="inline-flex items-center gap-1 text-[#f2b3b5] hover:underline"
+                              >
+                                <DeleteIcon size={12} />
+                                <span>Remove</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className={wall.allow_photos ? 'border-t border-white/10 pt-3' : ''}>
+                {wall.allow_anonymous ? (
+                  <Toggle
+                    label="Hide my name"
+                    description={`Your tag will say "Secret" instead of your nickname.`}
+                    checked={isAnonymous}
+                    onChange={(checked) => {
+                      setIsAnonymous(checked);
+                      if (checked) {
+                        setFieldErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.display_name;
+                          return next;
+                        });
+                      }
+                    }}
+                  />
+                ) : (
+                  <p className="text-xs text-[#c2d4cd]">
+                    This wall asks everyone to include their name so {wall.recipient_display_name} knows who wrote each note.
+                  </p>
+                )}
+              </div>
+
+              {/* Expandable Open-When Envelope & Tiny Plan drawer with visible down-arrow toggle */}
               <div className="border-t border-white/10 pt-3">
                 <button
                   type="button"
@@ -1088,148 +1190,26 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
                   className="w-full flex items-center justify-between gap-2 text-left py-1 text-xs font-semibold text-[#f5f8f4] hover:text-[#d2b579] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] rounded"
                 >
                   <span className="inline-flex items-center gap-2">
-                    <EnvelopeIcon size={14} className="text-[#d2b579]" />
-                    <span>
-                      + {wall.allow_photos ? 'Photos, ' : ''}{MEMORY_YEAR} month, Tiny Plan &amp; Open-When
-                    </span>
+                    <EnvelopeIcon size={15} className="text-[#d2b579] shrink-0" />
+                    <span>Open-When Envelope &amp; Tiny Plan for {WISH_YEAR}</span>
                   </span>
-                  {showExtrasDrawer ? (
-                    <ChevronDownIcon size={15} />
-                  ) : (
-                    <ChevronRightIcon size={15} />
-                  )}
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#d2b579]/45 bg-[#d2b579]/15 text-[#f3dfb1]"
+                  >
+                    <ChevronDownIcon
+                      size={15}
+                      className={
+                        showExtrasDrawer
+                          ? 'rotate-180 transition-transform duration-200'
+                          : 'transition-transform duration-200'
+                      }
+                    />
+                  </span>
                 </button>
 
                 {showExtrasDrawer ? (
                   <div className="mt-3 space-y-4 border-t border-white/10 pt-3.5">
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <Select
-                        id="contribute-memory-month"
-                        name="memoryMonth"
-                        label={`${MEMORY_YEAR} Month`}
-                        value={memoryMonth}
-                        onChange={(event) => setMemoryMonth(event.target.value)}
-                        options={[
-                          { value: '', label: 'Any month' },
-                          ...MONTHS.map((m) => ({
-                            value: String(m.value),
-                            label: m.label,
-                          })),
-                        ]}
-                      />
-                      <Input
-                        id="contribute-memory-date-label"
-                        name="memoryDateLabel"
-                        label="Date label"
-                        value={memoryDateLabel}
-                        onChange={(event) => setMemoryDateLabel(event.target.value)}
-                        maxLength={FIELD_LIMITS.memoryDateLabel}
-                        placeholder="e.g. Mid-July"
-                        leftAdornment={<CalendarIcon size={13} />}
-                        error={fieldErrors.memory_date_label}
-                      />
-                    </div>
-
-                    {wall.allow_photos ? (
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between">
-                          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f5f8f4]">
-                            <PhotoIcon size={14} className="text-[#d2b579]" />
-                            <span>Photos (up to {MAX_PHOTOS_PER_CONTRIBUTION})</span>
-                          </p>
-                          <span className="text-[0.68rem] text-[#c2d4cd]">
-                            EXIF stripped
-                          </span>
-                        </div>
-
-                        {photoError ? <Alert variant="error">{photoError}</Alert> : null}
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <input
-                            ref={fileInputRef}
-                            id="contribute-photo-upload"
-                            name="photos"
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            multiple
-                            onChange={handlePhotoFilesSelected}
-                            className="sr-only"
-                            aria-label="Choose up to 3 JPEG, PNG, or WebP photos"
-                          />
-                          <Button
-                            type="button"
-                            variant="glass"
-                            size="sm"
-                            leftIcon={<UploadIcon size={14} />}
-                            disabled={
-                              photos.length >= MAX_PHOTOS_PER_CONTRIBUTION || submitting
-                            }
-                            onClick={() => fileInputRef.current?.click()}
-                          >
-                            {photos.length === 0
-                              ? 'Add photos'
-                              : `Add photo (${photos.length}/${MAX_PHOTOS_PER_CONTRIBUTION})`}
-                          </Button>
-                          <span className="text-[0.7rem] text-[#c2d4cd]">
-                            JPEG, PNG, or WebP &le; 5 MB
-                          </span>
-                        </div>
-
-                        {photos.length > 0 ? (
-                          <div className="space-y-2">
-                            {photos.map((photo, idx) => (
-                              <div
-                                key={photo.id}
-                                className="flex gap-2.5 rounded-[14px] border border-white/15 bg-black/25 p-2.5"
-                              >
-                                <img
-                                  src={photo.previewUrl}
-                                  alt={photo.altText || `Photo ${idx + 1} preview`}
-                                  className="h-16 w-16 shrink-0 rounded-[10px] object-cover border border-white/15"
-                                />
-                                <div className="flex-1 min-w-0 space-y-1.5">
-                                  <Input
-                                    id={`contribute-photo-alt-${idx}`}
-                                    name={`photoAlt_${idx}`}
-                                    label={`Photo ${idx + 1} caption`}
-                                    value={photo.altText}
-                                    onChange={(e) =>
-                                      handleUpdatePhotoAlt(photo.id, e.target.value)
-                                    }
-                                    maxLength={FIELD_LIMITS.photoAltText}
-                                    placeholder="Alt text description"
-                                  />
-                                  <div className="flex items-center justify-between text-[0.68rem] text-[#c2d4cd]">
-                                    <span>{formatFileSize(photo.file.size)}</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemovePhoto(photo.id)}
-                                      className="inline-flex items-center gap-1 text-[#f2b3b5] hover:underline"
-                                    >
-                                      <DeleteIcon size={12} />
-                                      <span>Remove</span>
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
-
-                    <Textarea
-                      id="contribute-shared-plan"
-                      name="sharedPlanText"
-                      label={`Tiny plan for ${WISH_YEAR} (${DEFAULT_PLAN_PROMPT})`}
-                      value={sharedPlanText}
-                      onChange={(event) => setSharedPlanText(event.target.value)}
-                      maxLength={FIELD_LIMITS.sharedPlanText}
-                      rows={2}
-                      placeholder="One small thing we should do together in 2027..."
-                      error={fieldErrors.shared_plan_text}
-                    />
-
                     <div className="space-y-2.5 rounded-[16px] border border-white/15 bg-black/20 p-3">
                       <p className="text-xs font-semibold text-[#d2b579]">
                         Open-When Envelope (optional)
@@ -1277,6 +1257,18 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
                         error={fieldErrors.open_when_reveal_at}
                       />
                     </div>
+
+                    <Textarea
+                      id="contribute-shared-plan"
+                      name="sharedPlanText"
+                      label={`Tiny plan for ${WISH_YEAR} (${DEFAULT_PLAN_PROMPT})`}
+                      value={sharedPlanText}
+                      onChange={(event) => setSharedPlanText(event.target.value)}
+                      maxLength={FIELD_LIMITS.sharedPlanText}
+                      rows={2}
+                      placeholder="One small thing we should do together in 2027..."
+                      error={fieldErrors.shared_plan_text}
+                    />
                   </div>
                 ) : null}
               </div>
@@ -1444,7 +1436,6 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
                   </p>
                   <p className="text-xs text-[var(--yw-ink-muted)]">
                     {ornamentMeta.label}
-                    {monthPreviewLabel ? ` - ${monthPreviewLabel}` : ''}
                   </p>
                 </div>
                 <div
@@ -1616,6 +1607,19 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
           )}
         </div>
       </form>
+      {/* Floating down-scroll arrow hint on Step 1 so friends notice Add Photos, Hide my name, and Open-When Envelope below */}
+      {step === 1 && showScrollDownHint ? (
+        <button
+          type="button"
+          onClick={handleScrollDown}
+          aria-label="Scroll down for photos and more options"
+          title="Scroll down for photos and more options"
+          className="fixed bottom-5 right-4 z-[35] inline-flex items-center gap-1.5 rounded-full border border-[#d2b579]/65 bg-[#0b2522]/95 px-3 py-2 text-xs font-semibold text-[#f3dfb1] shadow-[0_10px_24px_-6px_rgba(0,0,0,0.6)] hover:bg-[#143d36] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+        >
+          <span>More below</span>
+          <ChevronDownIcon size={15} />
+        </button>
+      ) : null}
     </div>
   );
 }

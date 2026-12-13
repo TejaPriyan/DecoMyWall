@@ -154,7 +154,7 @@ export function SharePreviewBanner({
               isDark ? "text-[#f5f8f4]" : "text-[var(--yw-ink)]",
             ].join(" ")}
           >
-            Deco {safeName}&apos;s {sceneLabel} — Send me gifts!
+            Deco {safeName}&apos;s {sceneLabel} — Wish me a New Year!
           </p>
           <p
             className={[
@@ -162,8 +162,8 @@ export function SharePreviewBanner({
               isDark ? "text-[#c2d4cd]" : "text-[var(--yw-ink-muted)]",
             ].join(" ")}
           >
-            Hang free shining gifts, chocolates &amp; secret 2027 wishes · No
-            account needed
+            Deco my wall &amp; wish me a New Year! Image auto-attaches when you
+            paste the link in chat.
           </p>
         </div>
       </div>

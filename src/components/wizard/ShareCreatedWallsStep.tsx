@@ -25,6 +25,7 @@ import { SharePreviewBanner } from "@/components/wall/SharePreviewBanner";
 import {
   BRAND_NAME,
   contributorInvite,
+  contributorInviteText,
   getLayoutMeta,
   getSceneShareLabel,
   MEMORY_YEAR,
@@ -66,7 +67,11 @@ export function ShareCreatedWallsStep({
         ? shareUrl
         : `${window.location.origin}${shareUrl}`;
     const scene = getSceneShareLabel(wall.layout_key);
-    const invite = contributorInvite(
+    const inviteLead = contributorInviteText(
+      wall.recipient_display_name,
+      wall.layout_key
+    );
+    const inviteFull = contributorInvite(
       wall.recipient_display_name,
       resolvedUrl,
       wall.layout_key
@@ -74,8 +79,8 @@ export function ShareCreatedWallsStep({
     if (supportsNativeShare) {
       try {
         await navigator.share({
-          title: `Deco ${wall.recipient_display_name}'s ${scene} — Send me gifts!`,
-          text: invite,
+          title: `Deco ${wall.recipient_display_name}'s ${scene} — Wish me a New Year!`,
+          text: inviteLead,
           url: resolvedUrl,
         });
         setShareFeedback((prev) => ({
@@ -92,10 +97,10 @@ export function ShareCreatedWallsStep({
 
     try {
       if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(resolvedUrl);
+        await navigator.clipboard.writeText(inviteFull);
         setShareFeedback((prev) => ({
           ...prev,
-          [wall.id]: "Link copied! Paste it to friends in chat.",
+          [wall.id]: "Invite & link copied! Paste in chat to auto-show your wall image.",
         }));
         return;
       }
