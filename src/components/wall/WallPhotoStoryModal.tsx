@@ -1,0 +1,981 @@
+'use client';
+
+import * as React from 'react';
+import QRCode from 'qrcode';
+import {
+  ConstellationIcon,
+  CuteGiftCharm,
+  CuteTopper,
+  DownloadIcon,
+  ShareIcon,
+  SparkIcon,
+  TreeIcon,
+  WallGridIcon,
+  SCENE_GIFT_SLOTS,
+  SCENE_IMAGE_MAP,
+  SCENE_TOPPER_POSITION,
+} from '@/components/artwork';
+import { Button, CopyButton, Input, Modal, Toggle } from '@/components/ui';
+import {
+  BRAND_MOTTO,
+  BRAND_NAME,
+  getOrnamentMeta,
+  getSceneShareLabel,
+  MEMORY_YEAR,
+  WISH_YEAR,
+} from '@/config/brand';
+import {
+  buildSafeFileSlug,
+  downloadBlobAsPng,
+  shareStoryImageBlob,
+} from '@/lib/story-share-client';
+import type {
+  LayoutKey,
+  PublicContributionDTO,
+  TopperKey,
+} from '@/types/yearwoven';
+import { GIFTS_PER_STAGE_PAGE } from './CuteWallStage';
+import { InstagramStoryGuide } from './InstagramStorySharePanel';
+import { buildWallAbsoluteUrl, getShortSenderTag } from './wall-utils';
+
+export interface WallPhotoStoryModalProps {
+  open: boolean;
+  onClose: () => void;
+  recipientName: string;
+  slug: string;
+  layoutKey: LayoutKey;
+  topperKey?: TopperKey | null;
+  contributions: PublicContributionDTO[];
+  initialPage?: number;
+  isSample?: boolean;
+}
+
+const SCENE_OPTIONS: ReadonlyArray<{
+  key: LayoutKey;
+  label: string;
+  Icon: React.ComponentType<{ size?: number }>;
+}> = [
+  { key: 'memory_wall', label: 'Wall', Icon: WallGridIcon },
+  { key: 'wish_tree', label: 'Tree', Icon: TreeIcon },
+  { key: 'constellation', label: 'House', Icon: ConstellationIcon },
+];
+
+export function buildWallPhotoStoryPresets(
+  giftCount: number,
+  layoutKey: LayoutKey
+): string[] {
+  const sceneLabel = getSceneShareLabel(layoutKey);
+  if (giftCount <= 0) {
+    return [
+      `Deco my ${MEMORY_YEAR} ${sceneLabel} — send me a gift!`,
+      `Be the first to decorate my ${MEMORY_YEAR} ${sceneLabel}!`,
+      `Leave me a secret ${WISH_YEAR} wish!`,
+    ];
+  }
+  const unit = giftCount === 1 ? 'gift' : 'gifts';
+  const friendUnit = giftCount === 1 ? 'friend' : 'friends';
+  return [
+    `I got ${giftCount} ${unit} on my ${MEMORY_YEAR} ${sceneLabel}!`,
+    `${giftCount} ${friendUnit} decorated my ${sceneLabel} — add yours!`,
+    `My ${MEMORY_YEAR} ${sceneLabel} has ${giftCount} ${unit}! Send a ${WISH_YEAR} wish!`,
+  ];
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number
+) {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + width, y, x + width, y + height, r);
+  ctx.arcTo(x + width, y + height, x, y + height, r);
+  ctx.arcTo(x, y + height, x, y, r);
+  ctx.arcTo(x, y, x + width, y, r);
+  ctx.closePath();
+}
+
+function drawFourPointStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerRadius: number,
+  color: string
+) {
+  const inner = outerRadius * 0.34;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const radius = i % 2 === 0 ? outerRadius : inner;
+    const angle = (Math.PI / 4) * i - Math.PI / 2;
+    const px = cx + Math.cos(angle) * radius;
+    const py = cy + Math.sin(angle) * radius;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function wrapLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = words[0];
+
+  for (let i = 1; i < words.length; i += 1) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+      if (lines.length >= maxLines) break;
+    }
+  }
+  if (lines.length < maxLines) {
+    lines.push(current);
+  }
+  if (lines.length === maxLines) {
+    let last = lines[maxLines - 1];
+    while (ctx.measureText(`${last}...`).width > maxWidth && last.length > 4) {
+      last = last.slice(0, -1).trimEnd();
+    }
+    if (words.join(' ').length > lines.join(' ').length) {
+      lines[maxLines - 1] = `${last}...`;
+    }
+  }
+  return lines.slice(0, maxLines);
+}
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function svgElementToImage(
+  svgEl: SVGSVGElement | null,
+  pixelSize: number
+): Promise<HTMLImageElement | null> {
+  if (!svgEl) return Promise.resolve(null);
+  try {
+    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', String(pixelSize));
+    clone.setAttribute('height', String(pixelSize));
+    const serialized = new XMLSerializer().serializeToString(clone);
+    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
+    return loadImage(dataUrl);
+  } catch {
+    return Promise.resolve(null);
+  }
+}
+
+function drawImageCover(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number
+) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return;
+  const srcRatio = iw / ih;
+  const dstRatio = dw / dh;
+  let sx = 0;
+  let sy = 0;
+  let sw = iw;
+  let sh = ih;
+  if (srcRatio > dstRatio) {
+    sw = ih * dstRatio;
+    sx = (iw - sw) / 2;
+  } else {
+    sh = iw / dstRatio;
+    sy = (ih - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+async function renderWallPhotoStoryCanvas(params: {
+  recipientName: string;
+  layoutKey: LayoutKey;
+  totalGifts: number;
+  pageGifts: PublicContributionDTO[];
+  headline: string;
+  hideFriendNames: boolean;
+  shareUrl: string;
+  includeQr: boolean;
+  displayDomain: string;
+  topperSvg: SVGSVGElement | null;
+  charmSvgs: Array<SVGSVGElement | null>;
+}): Promise<{ blob: Blob; dataUrl: string }> {
+  const width = 1080;
+  const height = 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas context unavailable');
+  }
+
+  // 1. Deep evergreen celebration background + warm gold & coral aura
+  ctx.fillStyle = '#0b2522';
+  ctx.fillRect(0, 0, width, height);
+
+  const goldGlow = ctx.createRadialGradient(230, 260, 40, 230, 260, 640);
+  goldGlow.addColorStop(0, 'rgba(210, 181, 121, 0.28)');
+  goldGlow.addColorStop(1, 'rgba(11, 37, 34, 0)');
+  ctx.fillStyle = goldGlow;
+  ctx.fillRect(0, 0, width, height);
+
+  const coralGlow = ctx.createRadialGradient(860, 1560, 40, 860, 1560, 640);
+  coralGlow.addColorStop(0, 'rgba(199, 68, 73, 0.28)');
+  coralGlow.addColorStop(1, 'rgba(11, 37, 34, 0)');
+  ctx.fillStyle = coralGlow;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle decorative four-point stars
+  drawFourPointStar(ctx, 124, 150, 16, '#e4ca90');
+  drawFourPointStar(ctx, 956, 190, 14, '#f3dfb1');
+  drawFourPointStar(ctx, 132, 1340, 12, '#e4ca90');
+  drawFourPointStar(ctx, 944, 1320, 17, '#f3dfb1');
+  drawFourPointStar(ctx, 170, 560, 10, '#f3dfb1');
+  drawFourPointStar(ctx, 916, 620, 11, '#e4ca90');
+
+  // Outer warm gold frame
+  ctx.strokeStyle = 'rgba(210, 181, 121, 0.44)';
+  ctx.lineWidth = 3;
+  drawRoundedRect(ctx, 36, 36, width - 72, height - 72, 48);
+  ctx.stroke();
+
+  // 2. Top live gift count pill
+  const eyebrowText =
+    params.totalGifts > 0
+      ? `${params.totalGifts} ${params.totalGifts === 1 ? 'GIFT' : 'GIFTS'} HUNG · ${MEMORY_YEAR} -> ${WISH_YEAR}`
+      : `${BRAND_MOTTO.toUpperCase()} · ${MEMORY_YEAR} -> ${WISH_YEAR}`;
+
+  ctx.font = '700 24px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+  const pillW = Math.min(820, Math.max(460, ctx.measureText(eyebrowText).width + 86));
+  const pillH = 60;
+  const pillX = (width - pillW) / 2;
+  const pillY = 92;
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+  ctx.strokeStyle = 'rgba(228, 202, 144, 0.65)';
+  ctx.lineWidth = 2.5;
+  drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 999);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#f3dfb1';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(eyebrowText, width / 2, pillY + pillH / 2);
+
+  // 3. Big Viral Headline ("I got 30 gifts on my 2026 Wall!")
+  const headlineText =
+    params.headline.trim() ||
+    buildWallPhotoStoryPresets(params.totalGifts, params.layoutKey)[0];
+  const fontSize = headlineText.length > 36 ? 54 : 64;
+  ctx.font = `800 ${fontSize}px system-ui, -apple-system, BlinkMacSystemFont, sans-serif`;
+  ctx.fillStyle = '#fff9f2';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  const headlineLines = wrapLines(ctx, headlineText, 900, 2);
+  let headlineY = 186;
+  for (const line of headlineLines) {
+    ctx.fillText(line, width / 2, headlineY);
+    headlineY += fontSize * 1.15;
+  }
+
+  ctx.font = '600 28px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillStyle = '#c6dad3';
+  ctx.fillText(
+    `${params.recipientName}'s ${MEMORY_YEAR} keepsake · Secret notes stay private`,
+    width / 2,
+    headlineY + 10
+  );
+
+  // 4. Center Hero: Framed 3:4 ACTUAL DECORATED WALL PHOTO
+  const stageW = 684;
+  const stageH = 912; // Exact 3:4 ratio matching CuteWallStage
+  const stageX = (width - stageW) / 2;
+  const stageY = 420;
+  const framePad = 14;
+
+  // Outer frame glow & card
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.56)';
+  ctx.shadowBlur = 54;
+  ctx.shadowOffsetY = 24;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  drawRoundedRect(
+    ctx,
+    stageX - framePad,
+    stageY - framePad,
+    stageW + framePad * 2,
+    stageH + framePad * 2,
+    46
+  );
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(228, 202, 144, 0.8)';
+  ctx.lineWidth = 3.5;
+  drawRoundedRect(
+    ctx,
+    stageX - framePad,
+    stageY - framePad,
+    stageW + framePad * 2,
+    stageH + framePad * 2,
+    46
+  );
+  ctx.stroke();
+
+  // Clip interior 3:4 wall scene
+  ctx.save();
+  drawRoundedRect(ctx, stageX, stageY, stageW, stageH, 34);
+  ctx.clip();
+
+  ctx.fillStyle = '#12332d';
+  ctx.fillRect(stageX, stageY, stageW, stageH);
+
+  // Load 3D backdrop + topper SVG + up to 12 real gift charm SVGs in parallel
+  const sceneSrc = SCENE_IMAGE_MAP[params.layoutKey] ?? SCENE_IMAGE_MAP.wish_tree;
+  const [sceneImg, topperImg, ...charmImgs] = await Promise.all([
+    loadImage(sceneSrc),
+    svgElementToImage(params.topperSvg, 160),
+    ...params.charmSvgs.map((el) => svgElementToImage(el, 140)),
+  ]);
+
+  if (sceneImg) {
+    drawImageCover(ctx, sceneImg, stageX, stageY, stageW, stageH);
+  }
+
+  // Subtle top & bottom pine vignette matching live wall stage
+  const topFade = ctx.createLinearGradient(0, stageY, 0, stageY + 120);
+  topFade.addColorStop(0, 'rgba(11, 37, 34, 0.52)');
+  topFade.addColorStop(1, 'rgba(11, 37, 34, 0)');
+  ctx.fillStyle = topFade;
+  ctx.fillRect(stageX, stageY, stageW, 120);
+
+  const botFade = ctx.createLinearGradient(0, stageY + stageH - 130, 0, stageY + stageH);
+  botFade.addColorStop(0, 'rgba(11, 37, 34, 0)');
+  botFade.addColorStop(1, 'rgba(11, 37, 34, 0.65)');
+  ctx.fillStyle = botFade;
+  ctx.fillRect(stageX, stageY + stageH - 130, stageW, 130);
+
+  // Draw Cute Topper at calibrated SCENE_TOPPER_POSITION
+  const topperPos = SCENE_TOPPER_POSITION[params.layoutKey] ?? SCENE_TOPPER_POSITION.wish_tree;
+  if (topperImg) {
+    const tSize = Math.round((topperPos.size / 390) * stageW * 1.04);
+    const tx = stageX + (topperPos.x / 100) * stageW;
+    const ty = stageY + (topperPos.y / 100) * stageH;
+    ctx.save();
+    ctx.shadowColor = 'rgba(4, 15, 13, 0.42)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+    ctx.drawImage(topperImg, tx - tSize / 2, ty - tSize / 2, tSize, tSize);
+    ctx.restore();
+  }
+
+  // Draw up to 12 REAL hanging gift charms at exact calibrated SCENE_GIFT_SLOTS
+  const slots = SCENE_GIFT_SLOTS[params.layoutKey] ?? SCENE_GIFT_SLOTS.wish_tree;
+  const charmSize = Math.round(stageW * 0.145); // ~99px crisp charm
+
+  for (let idx = 0; idx < params.pageGifts.length; idx += 1) {
+    const gift = params.pageGifts[idx];
+    const slot = slots[idx] ?? slots[idx % slots.length];
+    const img = charmImgs[idx];
+    const gx = stageX + (slot.x / 100) * stageW;
+    const gy = stageY + (slot.y / 100) * stageH;
+
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.rotate((slot.tilt * Math.PI) / 180);
+
+    if (img) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(4, 15, 13, 0.42)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 8;
+      ctx.drawImage(
+        img,
+        -charmSize / 2,
+        -charmSize / 2 - 8,
+        charmSize,
+        charmSize
+      );
+      ctx.restore();
+    }
+
+    // Frosted sender name pill beneath charm (unless owner chose Hide friend names)
+    if (!params.hideFriendNames) {
+      const tag = getShortSenderTag(gift);
+      const safeTag = tag.length > 13 ? `${tag.slice(0, 12)}...` : tag;
+      ctx.font = '700 18px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+      const tw = ctx.measureText(safeTag).width;
+      const pw = Math.min(148, Math.max(58, tw + 26));
+      const ph = 30;
+      const py = charmSize / 2 - 12;
+
+      ctx.fillStyle = 'rgba(11, 37, 34, 0.88)';
+      ctx.strokeStyle = 'rgba(228, 202, 144, 0.65)';
+      ctx.lineWidth = 1.8;
+      drawRoundedRect(ctx, -pw / 2, py, pw, ph, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff9f2';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(safeTag, 0, py + ph / 2 + 0.5);
+    }
+
+    ctx.restore();
+  }
+
+  // If the wall has more than 12 gifts (e.g. 30 gifts -> "+18 more gifts!"),
+  // show a celebratory gold badge in the bottom-right corner of the wall photo!
+  const remainingCount = Math.max(0, params.totalGifts - params.pageGifts.length);
+  if (remainingCount > 0) {
+    const moreLabel = `+${remainingCount} more ${remainingCount === 1 ? 'gift' : 'gifts'}!`;
+    ctx.font = '800 24px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+    const mw = ctx.measureText(moreLabel).width + 44;
+    const mh = 50;
+    const mx = stageX + stageW - mw - 22;
+    const my = stageY + stageH - mh - 22;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    const badgeGrad = ctx.createLinearGradient(mx, my, mx + mw, my + mh);
+    badgeGrad.addColorStop(0, '#f3dfb1');
+    badgeGrad.addColorStop(1, '#cfa048');
+    ctx.fillStyle = badgeGrad;
+    drawRoundedRect(ctx, mx, my, mw, mh, 999);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = '#fff9f2';
+    ctx.lineWidth = 2.5;
+    drawRoundedRect(ctx, mx, my, mw, mh, 999);
+    ctx.stroke();
+
+    ctx.fillStyle = '#0b2522';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(moreLabel, mx + mw / 2, my + mh / 2 + 1);
+  }
+
+  ctx.restore(); // End wall clip
+
+  // 5. Bottom Instagram Link Sticker Target Box + Scannable QR Code
+  const boxX = 110;
+  const boxY = 1408;
+  const boxW = width - 220;
+  const boxH = 266;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 249, 242, 0.08)';
+  ctx.strokeStyle = 'rgba(228, 202, 144, 0.78)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([12, 10]);
+  drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 34);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  let qrDrawn = false;
+  if (params.includeQr && params.shareUrl) {
+    try {
+      const qrUrl = await QRCode.toDataURL(params.shareUrl, {
+        width: 196,
+        margin: 1,
+        color: { dark: '#0b2522', light: '#fff9f2' },
+      });
+      const qrImg = await loadImage(qrUrl);
+      if (qrImg) {
+        const qBox = 184;
+        const qx = boxX + boxW - qBox - 34;
+        const qy = boxY + (boxH - qBox) / 2;
+        ctx.fillStyle = '#fff9f2';
+        drawRoundedRect(ctx, qx, qy, qBox, qBox, 24);
+        ctx.fill();
+        ctx.drawImage(qrImg, qx + 12, qy + 12, qBox - 24, qBox - 24);
+        qrDrawn = true;
+      }
+    } catch {
+      qrDrawn = false;
+    }
+  }
+
+  const textAnchorX = qrDrawn ? boxX + 44 : width / 2;
+  ctx.textAlign = qrDrawn ? 'left' : 'center';
+  ctx.textBaseline = 'middle';
+
+  // Red CTA pill inside Link Sticker target box
+  const ctaPillText = 'PASTE LINK STICKER HERE';
+  ctx.font = '800 24px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+  const ctaW = ctx.measureText(ctaPillText).width + 52;
+  const ctaH = 56;
+  const ctaX = qrDrawn ? textAnchorX : (width - ctaW) / 2;
+  const ctaY = boxY + 56;
+
+  ctx.fillStyle = '#c74449';
+  drawRoundedRect(ctx, ctaX, ctaY, ctaW, ctaH, 999);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(ctaPillText, ctaX + ctaW / 2, ctaY + ctaH / 2 + 1);
+
+  ctx.textAlign = qrDrawn ? 'left' : 'center';
+  ctx.fillStyle = '#fff9f2';
+  ctx.font = '700 32px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('Hang a free gift before 2027!', textAnchorX, boxY + 158);
+
+  ctx.fillStyle = '#c6dad3';
+  ctx.font = '600 23px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText('No sign-up needed · Free shining gifts', textAnchorX, boxY + 206);
+
+  // 6. Clean Footer Domain Mark
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#9db7ae';
+  ctx.font = '700 24px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText(`${BRAND_NAME} · ${params.displayDomain}`, width / 2, 1762);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (result) => {
+        if (result) resolve(result);
+        else reject(new Error('Could not encode Story PNG'));
+      },
+      'image/png'
+    );
+  });
+
+  return {
+    blob,
+    dataUrl: canvas.toDataURL('image/png'),
+  };
+}
+
+export function WallPhotoStoryModal({
+  open,
+  onClose,
+  recipientName,
+  slug,
+  layoutKey,
+  topperKey = 'star',
+  contributions,
+  initialPage = 0,
+  isSample = false,
+}: WallPhotoStoryModalProps) {
+  const [selectedLayout, setSelectedLayout] = React.useState<LayoutKey>(layoutKey);
+  const [page, setPage] = React.useState(initialPage);
+  const [hideFriendNames, setHideFriendNames] = React.useState(false);
+  const [headline, setHeadline] = React.useState(() =>
+    buildWallPhotoStoryPresets(contributions.length, layoutKey)[0]
+  );
+  const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
+  const [rendering, setRendering] = React.useState(false);
+  const [busyAction, setBusyAction] = React.useState<'share' | 'download' | null>(
+    null
+  );
+  const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = React.useState(false);
+  const [clientOrigin, setClientOrigin] = React.useState('');
+
+  const svgStagingRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      setClientOrigin(window.location.origin);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) return;
+    setSelectedLayout(layoutKey);
+    setPage(initialPage);
+    setHeadline(buildWallPhotoStoryPresets(contributions.length, layoutKey)[0]);
+    setStatusMessage(null);
+    setLinkCopied(false);
+  }, [open, layoutKey, initialPage, contributions.length]);
+
+  const totalGifts = contributions.length;
+  const totalPages = Math.max(1, Math.ceil(totalGifts / GIFTS_PER_STAGE_PAGE));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+
+  const pageGifts = React.useMemo(() => {
+    const start = safePage * GIFTS_PER_STAGE_PAGE;
+    return contributions.slice(start, start + GIFTS_PER_STAGE_PAGE);
+  }, [contributions, safePage]);
+
+  const presets = React.useMemo(
+    () => buildWallPhotoStoryPresets(totalGifts, selectedLayout),
+    [totalGifts, selectedLayout]
+  );
+
+  const shareUrl = React.useMemo(() => {
+    const targetPath = isSample ? '/sample' : `/w/${slug}`;
+    return buildWallAbsoluteUrl(targetPath, clientOrigin);
+  }, [isSample, slug, clientOrigin]);
+
+  const displayDomain = React.useMemo(
+    () => shareUrl.replace(/^https?:\/\//, '').split('/')[0] || 'decomywall.mylittlepet.in',
+    [shareUrl]
+  );
+
+  const generateCurrentCanvas = React.useCallback(async () => {
+    const container = svgStagingRef.current;
+    const topperSvg =
+      (container?.querySelector('[data-story-topper="true"] svg') as SVGSVGElement | null) ??
+      null;
+    const charmSvgs = pageGifts.map(
+      (_, idx) =>
+        (container?.querySelector(
+          `[data-story-charm="${idx}"] svg`
+        ) as SVGSVGElement | null) ?? null
+    );
+
+    return renderWallPhotoStoryCanvas({
+      recipientName,
+      layoutKey: selectedLayout,
+      totalGifts,
+      pageGifts,
+      headline,
+      hideFriendNames,
+      shareUrl,
+      includeQr: !isSample,
+      displayDomain,
+      topperSvg,
+      charmSvgs,
+    });
+  }, [
+    recipientName,
+    selectedLayout,
+    totalGifts,
+    pageGifts,
+    headline,
+    hideFriendNames,
+    shareUrl,
+    isSample,
+    displayDomain,
+  ]);
+
+  // Re-render live 9:16 preview whenever options change while modal is open
+  React.useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setRendering(true);
+      void generateCurrentCanvas()
+        .then(({ dataUrl }) => {
+          if (!cancelled) setPreviewUrl(dataUrl);
+        })
+        .catch(() => {
+          if (!cancelled) setPreviewUrl(null);
+        })
+        .finally(() => {
+          if (!cancelled) setRendering(false);
+        });
+    }, 140);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, generateCurrentCanvas]);
+
+  const fileSlug = buildSafeFileSlug(recipientName, 'my-wall');
+  const filename = `deco-my-wall-${fileSlug}-${totalGifts}-gifts-story.png`;
+
+  const handleShare = async () => {
+    setBusyAction('share');
+    setStatusMessage(null);
+    try {
+      const { blob } = await generateCurrentCanvas();
+      const result = await shareStoryImageBlob({
+        blob,
+        filename,
+        title: headline.trim() || presets[0],
+        text: `${headline.trim() || presets[0]} ${shareUrl}`,
+        linkToCopy: shareUrl,
+      });
+
+      if (result.linkCopied) setLinkCopied(true);
+      if (result.outcome === 'shared') {
+        setStatusMessage(
+          result.linkCopied
+            ? 'Opened share sheet & copied your wall link! Choose Instagram Stories and paste your Link Sticker.'
+            : 'Opened share sheet! Choose Instagram Stories and add your Link Sticker.'
+        );
+      } else if (result.outcome === 'downloaded') {
+        setStatusMessage(
+          result.linkCopied
+            ? 'Saved your 9:16 wall photo & copied your wall link! Upload to Instagram Story and paste the Link Sticker.'
+            : 'Saved your 9:16 wall photo! Copy your wall link below for the Instagram Link Sticker.'
+        );
+      }
+    } catch {
+      setStatusMessage('Could not create your wall photo right now. Please try saving again.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDownload = async () => {
+    setBusyAction('download');
+    setStatusMessage(null);
+    try {
+      const { blob } = await generateCurrentCanvas();
+      downloadBlobAsPng(blob, filename);
+      setStatusMessage(
+        'Saved your 9:16 Wall Photo PNG! Upload it to Instagram Story and paste your Link Sticker.'
+      );
+    } catch {
+      setStatusMessage('Could not save your wall photo right now.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Share My Wall Photo on Instagram"
+      description={
+        totalGifts > 0
+          ? `Show off your ${totalGifts} hanging ${totalGifts === 1 ? 'gift' : 'gifts'} as a 9:16 Instagram Story photo — all secret messages stay hidden!`
+          : 'Export your decorated 9:16 wall photo for Instagram Story with a Link Sticker target.'
+      }
+      size="md"
+      footer={
+        <Button type="button" variant="secondary" fullWidth onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        {/* Hidden offscreen SVG staging container so canvas draws the EXACT real topper & hanging gift charms */}
+        {open ? (
+          <div
+            ref={svgStagingRef}
+            aria-hidden="true"
+            className="pointer-events-none fixed -left-[9999px] -top-[9999px] opacity-0"
+          >
+            <div data-story-topper="true">
+              <CuteTopper topperKey={topperKey ?? 'star'} size={96} animated={false} />
+            </div>
+            {pageGifts.map((gift, idx) => {
+              const meta = getOrnamentMeta(gift.ornament_variant);
+              return (
+                <div key={gift.id} data-story-charm={String(idx)}>
+                  <CuteGiftCharm
+                    variant={gift.ornament_variant}
+                    size={96}
+                    shining={Boolean(meta.isShining)}
+                    animated={false}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {/* Live 9:16 Decorated Wall Photo Preview */}
+        <div className="flex justify-center">
+          <div className="relative w-[198px] aspect-[9/16] overflow-hidden rounded-[22px] border border-[var(--yw-border-strong)] bg-[#0b2522] shadow-[0_18px_36px_-12px_rgba(0,0,0,0.5)]">
+            {previewUrl ? (
+              <img
+                src={previewUrl}
+                alt={`9:16 Instagram Story photo of ${recipientName}'s wall with ${totalGifts} gifts`}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center px-4 text-center text-xs text-[#c2d4cd]">
+                Rendering your wall photo...
+              </div>
+            )}
+            {rendering ? (
+              <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-[#f3dfb1]">
+                Updating...
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Scene Switcher + Optional Page Selector (for walls with > 12 gifts like 30 gifts!) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] p-1"
+            role="group"
+            aria-label="Choose scene for wall photo"
+          >
+            {SCENE_OPTIONS.map(({ key, label, Icon }) => {
+              const active = selectedLayout === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    const prevDefault = buildWallPhotoStoryPresets(
+                      totalGifts,
+                      selectedLayout
+                    )[0];
+                    setSelectedLayout(key);
+                    if (headline === prevDefault || presets.includes(headline)) {
+                      setHeadline(buildWallPhotoStoryPresets(totalGifts, key)[0]);
+                    }
+                  }}
+                  className={[
+                    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors',
+                    active
+                      ? 'bg-[var(--yw-accent)] text-white shadow-xs'
+                      : 'text-[var(--yw-ink-muted)] hover:text-[var(--yw-ink)]',
+                  ].join(' ')}
+                >
+                  <Icon size={12} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {totalPages > 1 ? (
+            <div className="inline-flex items-center gap-1 text-xs">
+              <span className="text-[var(--yw-ink-muted)] font-medium">Page:</span>
+              {Array.from({ length: totalPages }, (_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  aria-pressed={safePage === idx}
+                  onClick={() => setPage(idx)}
+                  className={[
+                    'h-7 min-w-[28px] rounded-full border px-2 text-xs font-semibold tabular-nums transition-colors',
+                    safePage === idx
+                      ? 'border-[var(--yw-accent)] bg-[var(--yw-accent)] text-white'
+                      : 'border-[var(--yw-border)] bg-[var(--yw-surface)] text-[var(--yw-ink-muted)] hover:text-[var(--yw-ink)]',
+                  ].join(' ')}
+                >
+                  {idx + 1}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Editable Story Headline + 1-Tap Viral Presets */}
+        <div className="space-y-2">
+          <Input
+            id="wall-photo-story-headline"
+            name="storyHeadline"
+            label="Story headline"
+            value={headline}
+            onChange={(e) => setHeadline(e.target.value)}
+            maxLength={80}
+            placeholder={presets[0]}
+          />
+
+          <div className="flex flex-wrap gap-1.5">
+            {presets.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setHeadline(preset)}
+                className="rounded-full border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--yw-ink)] hover:border-[var(--yw-accent)] transition-colors text-left"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <Toggle
+          label="Hide friend names on Story photo"
+          description="Shows all your cute hanging gift charms without friend name tags."
+          checked={hideFriendNames}
+          onChange={setHideFriendNames}
+        />
+
+        {/* Primary 1-Tap Actions */}
+        <div className="space-y-2">
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            fullWidth
+            loading={busyAction === 'share'}
+            loadingText="Preparing wall photo..."
+            disabled={busyAction !== null}
+            leftIcon={<ShareIcon size={15} />}
+            onClick={() => void handleShare()}
+          >
+            Share Wall Photo to Instagram Story
+          </Button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              fullWidth
+              loading={busyAction === 'download'}
+              loadingText="Saving..."
+              disabled={busyAction !== null}
+              leftIcon={<DownloadIcon size={14} />}
+              onClick={() => void handleDownload()}
+            >
+              Save 9:16 PNG
+            </Button>
+            <CopyButton
+              text={shareUrl}
+              label="Copy Sticker Link"
+              copiedLabel="Copied!"
+              variant="gold"
+              size="sm"
+              fullWidth
+            />
+          </div>
+
+          {statusMessage ? (
+            <p
+              role="status"
+              className="text-center text-xs font-medium text-[var(--yw-mint)] leading-snug"
+            >
+              <SparkIcon size={12} className="inline mr-1" />
+              {statusMessage}
+            </p>
+          ) : null}
+        </div>
+
+        <InstagramStoryGuide tone="paper" linkCopied={linkCopied} />
+      </div>
+    </Modal>
+  );
+}

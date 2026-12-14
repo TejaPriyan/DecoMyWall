@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { ExternalLinkIcon, ShareIcon } from '@/components/artwork';
+import { ExternalLinkIcon, ShareIcon, StoryCardIcon } from '@/components/artwork';
 import {
   Alert,
   Button,
@@ -31,6 +31,8 @@ export interface ShareWallModalProps {
     topper_key?: TopperKey;
   };
   revealUrl?: string | null;
+  giftCount?: number;
+  onOpenWallPhotoStory?: () => void;
 }
 
 export function ShareWallModal({
@@ -38,6 +40,8 @@ export function ShareWallModal({
   onClose,
   wall,
   revealUrl,
+  giftCount = 0,
+  onOpenWallPhotoStory,
 }: ShareWallModalProps) {
   const [shareFeedback, setShareFeedback] = React.useState<string | null>(null);
   const [clientOrigin, setClientOrigin] = React.useState('');
@@ -182,6 +186,36 @@ export function ShareWallModal({
           topperKey={wall.topper_key}
           tone="paper"
         />
+
+        {onOpenWallPhotoStory ? (
+          <div className="rounded-2xl border border-[#d2b579]/55 bg-[#0b2522] p-3.5 text-[#f5f8f4] space-y-2.5">
+            <div className="space-y-0.5">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold yw-font-display text-[#f3dfb1]">
+                <StoryCardIcon size={15} className="text-[#e4ca90]" />
+                <span>
+                  {giftCount > 0
+                    ? `Show off your ${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'} on Instagram Story!`
+                    : 'Share your decorated wall photo on Instagram Story'}
+                </span>
+              </p>
+              <p className="text-[11px] leading-relaxed text-[#c2d4cd]">
+                Creates a 9:16 photo of your real wall with all hanging gift charms and a Link Sticker box — secret notes stay hidden.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="gold"
+              size="sm"
+              fullWidth
+              leftIcon={<StoryCardIcon size={14} />}
+              onClick={onOpenWallPhotoStory}
+            >
+              {giftCount > 0
+                ? `Create "I got ${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'}!" Story Photo`
+                : 'Create Wall Photo Story'}
+            </Button>
+          </div>
+        ) : null}
 
         <InstagramStorySharePanel
           recipientName={wall.recipient_display_name}

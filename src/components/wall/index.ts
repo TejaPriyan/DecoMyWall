@@ -54,6 +54,12 @@ export type {
 export { GiftReplyStoryModal } from './GiftReplyStoryModal';
 export type { GiftReplyStoryModalProps } from './GiftReplyStoryModal';
 
+export {
+  WallPhotoStoryModal,
+  buildWallPhotoStoryPresets,
+} from './WallPhotoStoryModal';
+export type { WallPhotoStoryModalProps } from './WallPhotoStoryModal';
+
 export { SurpriseRevealBanner } from './SurpriseRevealBanner';
 export type { SurpriseRevealBannerProps } from './SurpriseRevealBanner';
 

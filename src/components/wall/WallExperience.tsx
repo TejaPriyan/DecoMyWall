@@ -20,6 +20,7 @@ import {
   ShareIcon,
   SlidersIcon,
   SparkIcon,
+  StoryCardIcon,
   SurpriseRevealIllustration,
   TreeIcon,
   UnlockIcon,
@@ -62,6 +63,7 @@ import { ShareWallModal } from './ShareWallModal';
 import { SurpriseRevealBanner } from './SurpriseRevealBanner';
 import { TinyPlansPanel } from './TinyPlansPanel';
 import { WallFilterBar } from './WallFilterBar';
+import { WallPhotoStoryModal } from './WallPhotoStoryModal';
 import {
   computeMonthlyCounts,
   formatDisplayDateTime,
@@ -282,6 +284,7 @@ export function WallExperience({
     React.useState<PublicContributionDTO | null>(null);
   const router = useRouter();
   const [shareOpen, setShareOpen] = React.useState(false);
+  const [wallPhotoStoryOpen, setWallPhotoStoryOpen] = React.useState(false);
   const [ownerToolsOpen, setOwnerToolsOpen] = React.useState(false);
   const [samplePosterOpen, setSamplePosterOpen] = React.useState(false);
   const [ownerPrivacyBusy, setOwnerPrivacyBusy] =
@@ -877,6 +880,21 @@ export function WallExperience({
               Share my wall
             </Button>
 
+            <Button
+              type="button"
+              variant="gold"
+              size="md"
+              fullWidth
+              leftIcon={<StoryCardIcon size={16} />}
+              onClick={() => setWallPhotoStoryOpen(true)}
+            >
+              {contributions.length > 0
+                ? `Share Wall Photo on Insta (${contributions.length} ${
+                    contributions.length === 1 ? 'gift' : 'gifts'
+                  }!)`
+                : 'Share Wall Photo on Insta Story'}
+            </Button>
+
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
               <button
                 type="button"
@@ -951,6 +969,21 @@ export function WallExperience({
               >
                 Deco my own wall
               </Link>
+              {isSample ? (
+                <>
+                  <span aria-hidden="true" className="text-white/30">
+                    &middot;
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWallPhotoStoryOpen(true)}
+                    className="inline-flex items-center gap-1 font-semibold text-[#d2b579] underline underline-offset-4 hover:text-[#f5f8f4] transition-colors"
+                  >
+                    <StoryCardIcon size={12} />
+                    <span>Wall Photo Story ({contributions.length})</span>
+                  </button>
+                </>
+              ) : null}
               <span aria-hidden="true" className="text-white/30">
                 &middot;
               </span>
@@ -1257,6 +1290,24 @@ export function WallExperience({
 
                 <Button
                   type="button"
+                  variant="gold"
+                  size="md"
+                  fullWidth
+                  leftIcon={<StoryCardIcon size={16} />}
+                  onClick={() => {
+                    setOwnerToolsOpen(false);
+                    setWallPhotoStoryOpen(true);
+                  }}
+                >
+                  {contributions.length > 0
+                    ? `Share Wall Photo (${contributions.length} ${
+                        contributions.length === 1 ? 'gift' : 'gifts'
+                      })`
+                    : 'Share Wall Photo on Insta'}
+                </Button>
+
+                <Button
+                  type="button"
                   variant="glass"
                   size="md"
                   fullWidth
@@ -1398,11 +1449,28 @@ export function WallExperience({
         onClose={() => setReportingContribution(null)}
       />
 
+      <WallPhotoStoryModal
+        open={wallPhotoStoryOpen}
+        onClose={() => setWallPhotoStoryOpen(false)}
+        recipientName={wall.recipient_display_name}
+        slug={wall.random_slug}
+        layoutKey={sceneLayout}
+        topperKey={wall.topper_key ?? 'star'}
+        contributions={contributions}
+        initialPage={safePage}
+        isSample={isSample}
+      />
+
       {!isSample ? (
         <ShareWallModal
           open={shareOpen}
           onClose={() => setShareOpen(false)}
           wall={wall}
+          giftCount={contributions.length}
+          onOpenWallPhotoStory={() => {
+            setShareOpen(false);
+            setWallPhotoStoryOpen(true);
+          }}
         />
       ) : (
         <>

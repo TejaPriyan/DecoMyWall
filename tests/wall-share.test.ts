@@ -13,6 +13,7 @@ import {
   renderWallShareOgImage,
   renderWallStoryImage,
 } from "@/lib/seo/wall-share";
+import { buildWallPhotoStoryPresets } from "@/components/wall/WallPhotoStoryModal";
 import { generateMetadata as generateWallMetadata } from "@/app/w/[slug]/page";
 import { generateMetadata as generateContributeMetadata } from "@/app/w/[slug]/contribute/page";
 import { generateMetadata as generateRevealMetadata } from "@/app/reveal/[token]/page";
@@ -353,5 +354,14 @@ describe("Instagram Story cards (1080x1920) & Reply on Story", () => {
 
     const wallExpSource = readSource("src/components/wall/WallExperience.tsx");
     expect(wallExpSource).toContain("<GiftReplyStoryModal");
+    expect(wallExpSource).toContain("<WallPhotoStoryModal");
+
+    const shareModalSource = readSource("src/components/wall/ShareWallModal.tsx");
+    expect(shareModalSource).toContain("onOpenWallPhotoStory");
+
+    const presets = buildWallPhotoStoryPresets(30, "memory_wall");
+    expect(presets[0]).toContain("I got 30 gifts");
+    expect(presets[0]).toContain("Wall");
+    expect(EMOJI_REGEX.test(presets.join(" "))).toBe(false);
   });
 });
