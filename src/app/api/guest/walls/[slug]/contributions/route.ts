@@ -27,6 +27,7 @@ import type {
 } from "@/types/yearwoven";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 interface RouteContext {
   params: Promise<{ slug: string }>;

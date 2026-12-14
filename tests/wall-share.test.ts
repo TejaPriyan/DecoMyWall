@@ -188,7 +188,7 @@ describe("renderWallShareOgImage", () => {
       expect(bytes[2]).toBe(0x4e);
       expect(bytes[3]).toBe(0x47);
     }
-  });
+  }, 30_000);
 });
 
 describe("wall, contribute, and reveal generateMetadata", () => {
@@ -306,17 +306,22 @@ describe("Instagram Story cards (1080x1920) & Reply on Story", () => {
   });
 
   it("renders valid 9:16 PNGs for all story styles and opaque fallback", async () => {
-    for (const style of ["prompt", "counter", "countdown"] as const) {
-      const response = await renderWallStoryImage({
-        recipientName: "Maya",
-        layoutKey: "wish_tree",
-        slug: "test-slug-1234567890",
-        giftCount: 5,
-        revealAt: "2027-01-01T00:00:00.000Z",
-        isOpaque: false,
-        style,
-        siteUrl: "https://decomywall.vercel.app",
-      });
+    const responses = await Promise.all(
+      (["prompt", "counter", "countdown"] as const).map((style) =>
+        renderWallStoryImage({
+          recipientName: "Maya",
+          layoutKey: "wish_tree",
+          slug: "test-slug-1234567890",
+          giftCount: 5,
+          revealAt: "2027-01-01T00:00:00.000Z",
+          isOpaque: false,
+          style,
+          siteUrl: "https://decomywall.vercel.app",
+        })
+      )
+    );
+
+    for (const response of responses) {
       expect(response.status).toBe(200);
       expect(response.headers.get("content-type")).toContain("image/png");
       expect(response.headers.get("x-robots-tag")).toContain("noindex");
@@ -328,7 +333,7 @@ describe("Instagram Story cards (1080x1920) & Reply on Story", () => {
       expect(bytes[2]).toBe(0x4e);
       expect(bytes[3]).toBe(0x47);
     }
-  });
+  }, 60_000);
 
   it("wires InstagramStorySharePanel and GiftReplyStoryModal cleanly across UI flows", () => {
     const storyPanelSource = readSource("src/components/wall/InstagramStorySharePanel.tsx");

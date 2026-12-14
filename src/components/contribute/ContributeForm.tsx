@@ -35,7 +35,6 @@ import {
   parseDatetimeLocalToIso,
 } from '@/components/wall';
 import {
-  ALLOWED_IMAGE_MIME_TYPES,
   CONTRIBUTION_CONSENT_NOTICE,
   DEFAULT_MEMORY_PROMPT,
   DEFAULT_OPEN_WHEN_PROMPT,
@@ -56,6 +55,10 @@ import {
   PAPER_STYLES,
   WISH_YEAR,
 } from '@/config/brand';
+import {
+  preparePhotoForUpload,
+  validateSelectedImageFile,
+} from '@/lib/media/client-optimize';
 import type {
   ApiErrorResponse,
   MessageFontKey,
@@ -76,6 +79,7 @@ interface PendingPhoto {
   file: File;
   previewUrl: string;
   altText: string;
+  wasOptimized?: boolean;
 }
 
 interface DraftPayload {
@@ -172,36 +176,6 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function isAllowedImageFile(file: File): { ok: true } | { ok: false; reason: string } {
-  const lowerName = file.name.toLowerCase();
-  if (lowerName.endsWith('.svg') || file.type === 'image/svg+xml') {
-    return {
-      ok: false,
-      reason: `"${file.name}" is an SVG file. Please upload a JPEG, PNG, or WebP photograph instead.`,
-    };
-  }
-  if (
-    !ALLOWED_IMAGE_MIME_TYPES.includes(
-      file.type as (typeof ALLOWED_IMAGE_MIME_TYPES)[number]
-    )
-  ) {
-    return {
-      ok: false,
-      reason: `"${file.name}" is not a supported format. Only JPEG, PNG, and WebP photos are accepted.`,
-    };
-  }
-  if (file.size <= 0) {
-    return { ok: false, reason: `"${file.name}" appears to be empty.` };
-  }
-  if (file.size > MAX_PHOTO_SIZE_BYTES) {
-    return {
-      ok: false,
-      reason: `"${file.name}" (${formatFileSize(file.size)}) exceeds the 5 MB per-photo limit.`,
-    };
-  }
-  return { ok: true };
-}
-
 export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
   const wall = data.wall;
   const wallTitle = getWallDisplayTitle(wall);
@@ -228,6 +202,7 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
   const [wantOwnWall, setWantOwnWall] = React.useState(true);
 
   const [photos, setPhotos] = React.useState<PendingPhoto[]>([]);
+  const [optimizingPhotos, setOptimizingPhotos] = React.useState(false);
   const [photoError, setPhotoError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [submitError, setSubmitError] = React.useState<string | null>(null);
@@ -592,7 +567,9 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
     );
   }
 
-  const handlePhotoFilesSelected = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoFilesSelected = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const selected = Array.from(event.target.files ?? []);
     event.target.value = '';
     if (selected.length === 0) return;
@@ -607,36 +584,72 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
       return;
     }
 
+    setOptimizingPhotos(true);
     const errors: string[] = [];
     const additions: PendingPhoto[] = [];
 
-    for (const file of selected) {
-      if (additions.length >= remainingSlots) {
-        errors.push(
-          `Only the first ${MAX_PHOTOS_PER_CONTRIBUTION} photos can be attached to one gift.`
+    try {
+      for (const rawFile of selected) {
+        if (additions.length >= remainingSlots) {
+          errors.push(
+            `Only the first ${MAX_PHOTOS_PER_CONTRIBUTION} photos can be attached to one gift.`
+          );
+          break;
+        }
+
+        const validation = validateSelectedImageFile(rawFile);
+        if (!validation.ok) {
+          errors.push(validation.reason);
+          continue;
+        }
+
+        const { file: preparedFile, wasOptimized } = await preparePhotoForUpload(
+          rawFile,
+          validation.mime
         );
-        break;
+
+        if (preparedFile.size > MAX_PHOTO_SIZE_BYTES) {
+          errors.push(
+            `"${rawFile.name}" (${formatFileSize(preparedFile.size)}) is still over 5 MB after optimization. Please choose a smaller photo.`
+          );
+          continue;
+        }
+
+        additions.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          file: preparedFile,
+          previewUrl: URL.createObjectURL(preparedFile),
+          altText: '',
+          wasOptimized,
+        });
       }
 
-      const validation = isAllowedImageFile(file);
-      if (!validation.ok) {
-        errors.push(validation.reason);
-        continue;
+      // Guard Vercel's 4.5 MB total serverless request payload limit
+      const existingBytes = photos.reduce((sum, p) => sum + p.file.size, 0);
+      const maxTotalBytes = Math.floor(3.9 * 1024 * 1024);
+      let runningBytes = existingBytes;
+      const acceptedAdditions: PendingPhoto[] = [];
+
+      for (const item of additions) {
+        if (runningBytes + item.file.size > maxTotalBytes) {
+          URL.revokeObjectURL(item.previewUrl);
+          errors.push(
+            `"${item.file.name}" would exceed the 4 MB combined upload limit across attached photos. Try a smaller image or remove one photo.`
+          );
+          continue;
+        }
+        runningBytes += item.file.size;
+        acceptedAdditions.push(item);
       }
 
-      additions.push({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        file,
-        previewUrl: URL.createObjectURL(file),
-        altText: '',
-      });
-    }
-
-    if (additions.length > 0) {
-      setPhotos((prev) => [...prev, ...additions]);
-    }
-    if (errors.length > 0) {
-      setPhotoError(errors.join(' '));
+      if (acceptedAdditions.length > 0) {
+        setPhotos((prev) => [...prev, ...acceptedAdditions]);
+      }
+      if (errors.length > 0) {
+        setPhotoError(errors.join(' '));
+      }
+    } finally {
+      setOptimizingPhotos(false);
     }
   };
 
@@ -800,7 +813,11 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
           setFieldErrors(mapped);
         }
 
-        if (response.status === 429 && apiErr.retryAfterSeconds) {
+        if (response.status === 413) {
+          setSubmitError(
+            'Your attached photos together were too large for one upload. Please remove a photo or re-select it so we can optimize its size, then try again.'
+          );
+        } else if (response.status === 429 && apiErr.retryAfterSeconds) {
           const mins = Math.max(1, Math.ceil(apiErr.retryAfterSeconds / 60));
           setSubmitError(
             `${apiErr.error || 'Too many gifts sent recently.'} Please wait about ${mins} ${
@@ -1089,9 +1106,9 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
                       id="contribute-photo-upload"
                       name="photos"
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                       multiple
-                      onChange={handlePhotoFilesSelected}
+                      onChange={(e) => void handlePhotoFilesSelected(e)}
                       className="sr-only"
                       aria-label="Choose up to 3 JPEG, PNG, or WebP photos"
                     />
@@ -1100,8 +1117,12 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
                       variant="gold"
                       size="sm"
                       leftIcon={<UploadIcon size={14} />}
+                      loading={optimizingPhotos}
+                      loadingText="Optimizing..."
                       disabled={
-                        photos.length >= MAX_PHOTOS_PER_CONTRIBUTION || submitting
+                        photos.length >= MAX_PHOTOS_PER_CONTRIBUTION ||
+                        submitting ||
+                        optimizingPhotos
                       }
                       onClick={() => fileInputRef.current?.click()}
                     >
@@ -1110,7 +1131,7 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
                         : `Add photo (${photos.length}/${MAX_PHOTOS_PER_CONTRIBUTION})`}
                     </Button>
                     <span className="text-[0.7rem] text-[#c2d4cd]">
-                      JPEG, PNG, or WebP &le; 5 MB
+                      JPEG, PNG, or WebP &middot; auto-optimized
                     </span>
                   </div>
 
@@ -1139,7 +1160,10 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
                               placeholder="Optional photo caption"
                             />
                             <div className="flex items-center justify-between text-[0.68rem] text-[#c2d4cd]">
-                              <span>{formatFileSize(photo.file.size)}</span>
+                              <span>
+                                {formatFileSize(photo.file.size)}
+                                {photo.wasOptimized ? ' · optimized' : ''}
+                              </span>
                               <button
                                 type="button"
                                 onClick={() => handleRemovePhoto(photo.id)}

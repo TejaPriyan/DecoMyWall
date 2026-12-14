@@ -1,5 +1,10 @@
+import crypto from "node:crypto";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import {
+  resolveClientImageMime,
+  validateSelectedImageFile,
+} from "@/lib/media/client-optimize";
 import {
   DISPLAY_MAX_DIMENSION,
   ImageValidationError,
@@ -249,5 +254,59 @@ describe("Server-side Image Validation, EXIF Stripping, and Resizing", () => {
     expect(() =>
       validateImageBatchCount(MAX_IMAGES_PER_CONTRIBUTION + 1)
     ).toThrow(ImageValidationError);
+  });
+
+  it("handles heavy 2MB+ noisy PNGs and PNGs with trailing bytes without failing or exceeding 5 MB", async () => {
+    // Generate a 1200x1000 noisy RGBA PNG (~2.5-3.5 MB) similar to phone screenshots / Canva exports
+    const width = 1100;
+    const height = 900;
+    const noisyRaw = crypto.randomBytes(width * height * 4);
+    const heavyPng = await sharp(noisyRaw, {
+      raw: { width, height, channels: 4 },
+    })
+      .png({ compressionLevel: 6 })
+      .toBuffer();
+
+    expect(heavyPng.byteLength).toBeGreaterThan(1_800_000);
+    expect(heavyPng.byteLength).toBeLessThanOrEqual(MAX_IMAGE_BYTES);
+
+    // Also append harmless trailing bytes after PNG IEND chunk (common in mobile exports)
+    const pngWithTrailing = Buffer.concat([heavyPng, Buffer.from([0x00, 0x00, 0x0a])]);
+    expect(pngWithTrailing.byteLength).toBeLessThanOrEqual(MAX_IMAGE_BYTES);
+
+    const processed = await processUploadedImage({
+      buffer: pngWithTrailing,
+      declaredMime: "",
+      filename: "screenshot-2mb.PNG",
+    });
+
+    expect(["image/png", "image/webp"]).toContain(processed.mimeType);
+    expect(processed.fileSize).toBeLessThanOrEqual(MAX_IMAGE_BYTES);
+    expect(processed.width).toBe(width);
+    expect(processed.height).toBe(height);
+  });
+
+  it("client validator accepts PNGs with empty or alias MIME types while rejecting SVGs", () => {
+    const emptyMimePng = new File([new Uint8Array(1024)], "holiday.PNG", { type: "" });
+    expect(resolveClientImageMime(emptyMimePng)).toBe("image/png");
+    expect(validateSelectedImageFile(emptyMimePng)).toEqual({
+      ok: true,
+      mime: "image/png",
+    });
+
+    const aliasPng = new File([new Uint8Array(1024)], "photo.png", {
+      type: "image/x-png",
+    });
+    expect(resolveClientImageMime(aliasPng)).toBe("image/png");
+
+    const aliasJpg = new File([new Uint8Array(1024)], "camera.jpeg", {
+      type: "image/jpg",
+    });
+    expect(resolveClientImageMime(aliasJpg)).toBe("image/jpeg");
+
+    const svgFile = new File(["<svg></svg>"], "icon.svg", {
+      type: "image/svg+xml",
+    });
+    expect(validateSelectedImageFile(svgFile).ok).toBe(false);
   });
 });

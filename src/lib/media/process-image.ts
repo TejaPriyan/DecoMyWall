@@ -4,6 +4,8 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_IMAGES_PER_CONTRIBUTION = 3;
 export const DISPLAY_MAX_DIMENSION = 1600;
 export const THUMB_MAX_DIMENSION = 480;
+const MAX_INPUT_PIXELS = 64_000_000; // Allow modern 48-64 MP phone photos while blocking decompression bombs
+const LARGE_PNG_WEBP_THRESHOLD_BYTES = 1_500_000; // Re-encode heavy >1.5 MB PNGs as lossless-alpha WebP so 2-5 MB PNGs never blow past 5 MB
 
 export const ALLOWED_IMAGE_MIMES = [
   "image/jpeg",
@@ -142,17 +144,18 @@ function expectedSharpFormat(mime: AllowedImageMime): "jpeg" | "png" | "webp" {
 
 function applyFormatEncoding(
   pipeline: sharp.Sharp,
-  mime: AllowedImageMime
+  mime: AllowedImageMime,
+  qualityOverride?: number
 ): sharp.Sharp {
   // Sharp strips EXIF, GPS, IPTC, XMP, and ICC metadata by default unless keepMetadata/withMetadata
   // is requested. Re-encoding after .rotate() guarantees a clean image buffer with no EXIF data.
   switch (mime) {
     case "image/jpeg":
-      return pipeline.jpeg({ quality: 84, mozjpeg: true });
+      return pipeline.jpeg({ quality: qualityOverride ?? 84, mozjpeg: true });
     case "image/png":
-      return pipeline.png({ compressionLevel: 8 });
+      return pipeline.png({ compressionLevel: 6, adaptiveFiltering: true });
     case "image/webp":
-      return pipeline.webp({ quality: 82 });
+      return pipeline.webp({ quality: qualityOverride ?? 82 });
   }
 }
 
@@ -203,9 +206,12 @@ export async function processUploadedImage(
 
   let metadata: sharp.Metadata;
   try {
+    // Use failOn: "none" after strict magic-byte & SVG validation so real-world
+    // Android/iOS/Canva PNGs with benign iCCP profile warnings or trailing padding
+    // decode reliably instead of triggering false CORRUPT_IMAGE errors.
     metadata = await sharp(buffer, {
-      failOn: "error",
-      limitInputPixels: 40_000_000,
+      failOn: "none",
+      limitInputPixels: MAX_INPUT_PIXELS,
     }).metadata();
   } catch {
     throw new ImageValidationError(
@@ -230,34 +236,64 @@ export async function processUploadedImage(
   }
 
   try {
-    const displayPipeline = applyFormatEncoding(
-      sharp(buffer, { failOn: "error", limitInputPixels: 40_000_000 })
-        .rotate()
-        .resize({
-          width: DISPLAY_MAX_DIMENSION,
-          height: DISPLAY_MAX_DIMENSION,
-          fit: "inside",
-          withoutEnlargement: true,
-        }),
-      detectedMime
-    );
+    const buildDisplay = (mime: AllowedImageMime, qualityOverride?: number) =>
+      applyFormatEncoding(
+        sharp(buffer, { failOn: "none", limitInputPixels: MAX_INPUT_PIXELS })
+          .rotate()
+          .resize({
+            width: DISPLAY_MAX_DIMENSION,
+            height: DISPLAY_MAX_DIMENSION,
+            fit: "inside",
+            withoutEnlargement: true,
+          }),
+        mime,
+        qualityOverride
+      ).toBuffer({ resolveWithObject: true });
 
-    const thumbPipeline = applyFormatEncoding(
-      sharp(buffer, { failOn: "error", limitInputPixels: 40_000_000 })
-        .rotate()
-        .resize({
-          width: THUMB_MAX_DIMENSION,
-          height: THUMB_MAX_DIMENSION,
-          fit: "inside",
-          withoutEnlargement: true,
-        }),
-      detectedMime
-    );
+    const buildThumb = (mime: AllowedImageMime, qualityOverride?: number) =>
+      applyFormatEncoding(
+        sharp(buffer, { failOn: "none", limitInputPixels: MAX_INPUT_PIXELS })
+          .rotate()
+          .resize({
+            width: THUMB_MAX_DIMENSION,
+            height: THUMB_MAX_DIMENSION,
+            fit: "inside",
+            withoutEnlargement: true,
+          }),
+        mime,
+        qualityOverride
+      ).toBuffer({ resolveWithObject: true });
 
-    const [displayResult, thumbResult] = await Promise.all([
-      displayPipeline.toBuffer({ resolveWithObject: true }),
-      thumbPipeline.toBuffer({ resolveWithObject: true }),
+    let outputMime: AllowedImageMime = detectedMime;
+    let [displayResult, thumbResult] = await Promise.all([
+      buildDisplay(outputMime),
+      buildThumb(outputMime),
     ]);
+
+    // Large 2-5 MB PNGs (screenshots, illustrations, indexed PNGs) often balloon
+    // past 5 MB when re-encoded to 24/32-bit RGBA PNG. Automatically convert heavy
+    // PNGs to crisp WebP (preserves full alpha transparency + strips EXIF).
+    if (
+      outputMime === "image/png" &&
+      displayResult.data.byteLength > LARGE_PNG_WEBP_THRESHOLD_BYTES
+    ) {
+      outputMime = "image/webp";
+      [displayResult, thumbResult] = await Promise.all([
+        buildDisplay("image/webp", 84),
+        buildThumb("image/webp", 80),
+      ]);
+    }
+
+    // Safety fallback for unusually dense JPEG/WebP images close to 5 MB
+    if (displayResult.data.byteLength > MAX_IMAGE_BYTES) {
+      const retryMime: AllowedImageMime =
+        outputMime === "image/jpeg" ? "image/jpeg" : "image/webp";
+      outputMime = retryMime;
+      [displayResult, thumbResult] = await Promise.all([
+        buildDisplay(retryMime, 72),
+        buildThumb(retryMime, 72),
+      ]);
+    }
 
     if (displayResult.data.byteLength > MAX_IMAGE_BYTES) {
       throw new ImageValidationError(
@@ -269,8 +305,8 @@ export async function processUploadedImage(
     return {
       displayBuffer: displayResult.data,
       thumbBuffer: thumbResult.data,
-      mimeType: detectedMime,
-      extension: extensionForMime(detectedMime),
+      mimeType: outputMime,
+      extension: extensionForMime(outputMime),
       fileSize: displayResult.data.byteLength,
       width: displayResult.info.width,
       height: displayResult.info.height,
