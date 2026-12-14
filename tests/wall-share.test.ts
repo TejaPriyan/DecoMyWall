@@ -243,6 +243,21 @@ describe("SharePreviewBanner wiring contracts", () => {
     expect(dashboardSource).toContain("SharePreviewBanner");
     expect(dashboardSource).toContain("<SharePreviewBanner");
   });
+
+  it("shares the wall view by default while retaining an explicit direct gift-form link", () => {
+    const modalSource = readSource("src/components/wall/ShareWallModal.tsx");
+    expect(modalSource).toContain("url: wallUrl");
+    expect(modalSource).toContain("url={wallUrl}");
+    expect(modalSource).toContain("Direct gift-form link (optional)");
+    expect(modalSource).toContain("text={contributeUrl}");
+
+    const managementSource = readSource(
+      "src/components/moderation/ShareDangerTab.tsx"
+    );
+    expect(managementSource).toContain("url={wallUrl}");
+    expect(managementSource).toContain("Direct gift-form link (optional)");
+    expect(managementSource).toContain("text={contributeUrl}");
+  });
 });
 
 describe("Instagram Story cards (1080x1920) & Reply on Story", () => {

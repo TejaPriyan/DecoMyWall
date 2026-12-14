@@ -771,6 +771,19 @@ export function WallExperience({
             )}
 
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
+              {wall.visibility_mode === 'gifts_only' ? (
+                <>
+                  <Link
+                    href={`/auth?next=${encodeURIComponent(`/w/${wall.random_slug}`)}`}
+                    className="font-semibold text-[#d2b579] underline underline-offset-4 hover:text-[#f5f8f4] transition-colors"
+                  >
+                    Are you the owner? Sign in to unwrap
+                  </Link>
+                  <span aria-hidden="true" className="text-white/30">
+                    &middot;
+                  </span>
+                </>
+              ) : null}
               <Link
                 href="/create"
                 className="font-semibold text-[#f5f8f4] underline underline-offset-4 hover:text-[#d2b579] transition-colors"

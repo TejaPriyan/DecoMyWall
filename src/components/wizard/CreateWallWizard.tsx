@@ -44,7 +44,11 @@ import {
   TOPPERS,
   WISH_YEAR,
 } from "@/config/brand";
-import { formatSupabaseAuthError } from "@/lib/supabase/auth-helpers";
+import {
+  extractUserDisplayName,
+  formatSupabaseAuthError,
+  getAuthProviderLabel,
+} from "@/lib/supabase/auth-helpers";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
   ApiErrorResponse,
@@ -191,6 +195,12 @@ export function CreateWallWizard() {
   const [authStatus, setAuthStatus] = useState<
     "checking" | "signed_in" | "signed_out" | "unconfigured"
   >("checking");
+  const [signedInUser, setSignedInUser] = useState<{
+    displayName: string | null;
+    email: string | null;
+    isAnonymous: boolean;
+    providerLabel: string;
+  } | null>(null);
 
   // Restore harmless unsent draft from localStorage only if user typed content
   useEffect(() => {
@@ -284,13 +294,38 @@ export function CreateWallWizard() {
     }
   }, [draft, step, createdWalls]);
 
-  // Check config & auth session honestly
+  // Check config & auth session honestly (uses session refresh + live auth listener)
   useEffect(() => {
     let active = true;
+    const supabase = createSupabaseBrowserClient();
+
+    const applyAuthUser = (
+      user:
+        | {
+            email?: string | null;
+            is_anonymous?: boolean;
+            user_metadata?: Record<string, unknown>;
+            app_metadata?: Record<string, unknown>;
+          }
+        | null
+        | undefined
+    ) => {
+      if (!active) return;
+      if (user) {
+        setAuthStatus("signed_in");
+        setSignedInUser({
+          displayName: extractUserDisplayName(user.user_metadata),
+          email: user.email ?? null,
+          isAnonymous: Boolean(user.is_anonymous),
+          providerLabel: getAuthProviderLabel(user),
+        });
+      } else {
+        setAuthStatus("signed_out");
+        setSignedInUser(null);
+      }
+    };
 
     async function checkAuthAndHealth() {
-      const supabase = createSupabaseBrowserClient();
-
       const healthPromise = fetch("/api/health", { cache: "no-store" })
         .then(async (res) => {
           if (!res.ok) return null;
@@ -298,13 +333,20 @@ export function CreateWallWizard() {
         })
         .catch(() => null);
 
-      const userPromise = supabase
-        ? supabase.auth.getUser().catch(() => null)
+      const sessionPromise = supabase
+        ? supabase.auth
+            .getSession()
+            .then(async ({ data }) => {
+              if (data.session?.user) return data.session.user;
+              const userRes = await supabase.auth.getUser().catch(() => null);
+              return userRes?.data?.user ?? null;
+            })
+            .catch(() => null)
         : Promise.resolve(null);
 
-      const [healthData, userResult] = await Promise.all([
+      const [healthData, user] = await Promise.all([
         healthPromise,
-        userPromise,
+        sessionPromise,
       ]);
 
       if (!active) return;
@@ -322,13 +364,24 @@ export function CreateWallWizard() {
         return;
       }
 
-      setAuthStatus(userResult?.data?.user ? "signed_in" : "signed_out");
+      applyAuthUser(user);
     }
 
     void checkAuthAndHealth();
 
+    const subscription = supabase
+      ? supabase.auth.onAuthStateChange((_event, session) => {
+          if (session?.user) {
+            applyAuthUser(session.user);
+          } else {
+            applyAuthUser(null);
+          }
+        }).data.subscription
+      : null;
+
     return () => {
       active = false;
+      subscription?.unsubscribe();
     };
   }, []);
 
@@ -479,7 +532,7 @@ export function CreateWallWizard() {
     setStep((prev) => Math.max(prev - 1, 0));
   }
 
-  async function handleCreateWalls() {
+  async function handleCreateWalls(allowSessionRetry = true) {
     if (!validateStep(0)) {
       setStep(0);
       return;
@@ -532,7 +585,21 @@ export function CreateWallWizard() {
         | ApiErrorResponse;
 
       if (response.status === 401) {
+        if (allowSessionRetry) {
+          const supabase = createSupabaseBrowserClient();
+          if (supabase) {
+            const { data: refreshed } = await supabase.auth
+              .refreshSession()
+              .catch(() => ({ data: { session: null } }));
+            if (refreshed.session?.user) {
+              setAuthStatus("signed_in");
+              await handleCreateWalls(false);
+              return;
+            }
+          }
+        }
         setAuthStatus("signed_out");
+        setSignedInUser(null);
         setStepError(
           "Please sign in first to save your wall. Your draft stays safely kept in this browser so you will not lose anything."
         );
@@ -738,6 +805,30 @@ export function CreateWallWizard() {
               </Alert>
             ) : null}
 
+            {authStatus === "signed_in" &&
+            signedInUser &&
+            !signedInUser.isAnonymous &&
+            step < 4 ? (
+              <div className="flex items-center justify-center">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d2b579]/35 bg-white/[0.06] px-3 py-1 text-[11px] text-[#e4efe9]">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full bg-[#38c196]"
+                  />
+                  <span>
+                    Signed in
+                    {signedInUser.providerLabel
+                      ? ` with ${signedInUser.providerLabel}`
+                      : ""}{" "}
+                    as{" "}
+                    <strong className="font-semibold text-[#f5f8f4]">
+                      {signedInUser.displayName ?? signedInUser.email ?? "Owner"}
+                    </strong>
+                  </span>
+                </span>
+              </div>
+            ) : null}
+
             {authStatus === "signed_out" && step < 3 ? (
               <div className="flex items-center justify-between gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-[11px] text-[#c2d4cd]">
                 <span>Previewing freely — sign in or continue as guest on Step 4 to save.</span>
@@ -840,6 +931,27 @@ export function CreateWallWizard() {
                           {singleNameLength}/{SINGLE_NAME_SOFT_MAX}
                         </span>
                       </div>
+                      {signedInUser?.displayName && !singleDisplayName.trim() ? (
+                        <div className="flex justify-center pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRecipient(0, {
+                                recipientDisplayName: signedInUser.displayName!.slice(
+                                  0,
+                                  SINGLE_NAME_SOFT_MAX
+                                ),
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#d2b579]/45 bg-[#d2b579]/15 px-3 py-1 text-xs font-semibold text-[#f3dfb1] hover:bg-[#d2b579]/25 transition-colors"
+                          >
+                            <UserIcon size={12} />
+                            <span>
+                              Use my name: {signedInUser.displayName.slice(0, SINGLE_NAME_SOFT_MAX)}
+                            </span>
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
 
                     {/* Optional custom title & welcome note */}

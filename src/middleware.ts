@@ -15,6 +15,7 @@ function applyPrivateRouteHeaders(request: NextRequest, response: NextResponse) 
 
 function needsSessionRefresh(pathname: string): boolean {
   return (
+    pathname === "/" ||
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/create") ||
     pathname.startsWith("/auth") ||
@@ -31,7 +32,23 @@ function hasSupabaseAuthCookie(request: NextRequest): boolean {
 }
 
 export async function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
+
+  // If Supabase OAuth or a Magic Link ever lands on `/`, `/auth`, or `/dashboard`
+  // with a PKCE `?code=` param (e.g. if a redirect allowlist fell back to Site URL),
+  // forward it straight to `/api/auth/callback` so the session is never lost.
+  if (
+    (pathname === "/" || pathname === "/auth" || pathname === "/dashboard") &&
+    searchParams.has("code")
+  ) {
+    const callbackUrl = request.nextUrl.clone();
+    callbackUrl.pathname = "/api/auth/callback";
+    if (!callbackUrl.searchParams.get("next")) {
+      callbackUrl.searchParams.set("next", "/dashboard");
+    }
+    return NextResponse.redirect(callbackUrl);
+  }
+
   if (!needsSessionRefresh(pathname) || !hasSupabaseAuthCookie(request)) {
     return applyPrivateRouteHeaders(request, NextResponse.next({ request }));
   }

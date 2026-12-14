@@ -69,7 +69,7 @@ export function ShareWallModal({
   );
   const contributorMessage = contributorInvite(
     wall.recipient_display_name,
-    contributeUrl,
+    wallUrl,
     wall.layout_key
   );
   const recipientMessage = recipientReveal(targetRevealUrl);
@@ -80,7 +80,7 @@ export function ShareWallModal({
       await navigator.share({
         title: `Deco ${wall.recipient_display_name}'s ${scene} — Wish me a New Year!`,
         text: contributorLead,
-        url: contributeUrl,
+        url: wallUrl,
       });
       setShareFeedback('Opened your device share sheet.');
     } catch {
@@ -95,8 +95,8 @@ export function ShareWallModal({
       title={`Share ${wall.recipient_display_name}'s Wall`}
       description={
         wall.visibility_mode === 'gifts_only'
-          ? 'Friends can hang cute gifts & chocolates with this link — only you can unwrap the secret notes inside!'
-          : 'Anyone with this link can open the wall and add notes (no account required).'
+          ? 'Share the wall so friends can see the gifts and add one of their own — only you can unwrap the secret notes inside.'
+          : 'Share the wall so friends can see the scene, read published notes, and add one of their own.'
       }
       size="md"
       footer={
@@ -120,15 +120,15 @@ export function ShareWallModal({
 
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
-            Link for friends to hang a gift
+            Wall link to share
           </p>
           <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
-            {contributeUrl}
+            {wallUrl}
           </p>
           <div className="flex flex-wrap gap-2">
             <CopyButton
-              text={contributeUrl}
-              label="Copy friend link"
+              text={wallUrl}
+              label="Copy wall link"
               variant="primary"
             />
             {canNativeShare ? (
@@ -139,21 +139,9 @@ export function ShareWallModal({
                 leftIcon={<ShareIcon size={14} />}
                 onClick={handleNativeShare}
               >
-                Share
+                Share wall
               </Button>
             ) : null}
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
-            Wall viewing link
-          </p>
-          <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
-            {wallUrl}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <CopyButton text={wallUrl} label="Copy wall link" />
             <a
               href={`/w/${wall.random_slug}`}
               target="_blank"
@@ -161,6 +149,27 @@ export function ShareWallModal({
               className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--yw-accent)] hover:underline px-2 py-1"
             >
               <span>Open</span>
+              <ExternalLinkIcon size={12} />
+            </a>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
+            Direct gift-form link (optional)
+          </p>
+          <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
+            {contributeUrl}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyButton text={contributeUrl} label="Copy gift-form link" />
+            <a
+              href={`/w/${wall.random_slug}/contribute`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--yw-accent)] hover:underline px-2 py-1"
+            >
+              <span>Preview form</span>
               <ExternalLinkIcon size={12} />
             </a>
           </div>
@@ -182,9 +191,9 @@ export function ShareWallModal({
         />
 
         <QRCodeCard
-          url={contributeUrl}
-          title="Scan to hang a gift"
-          subtitle={`QR code for ${wall.recipient_display_name}'s 2026 wall`}
+          url={wallUrl}
+          title="Scan to view this wall"
+          subtitle={`Friends can view ${wall.recipient_display_name}'s ${scene} and hang a gift`}
           filename={`yearwoven-${wall.recipient_display_name}-qr`}
           size={164}
           showUrl={false}

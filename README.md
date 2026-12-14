@@ -104,6 +104,7 @@ Or run the SQL files manually in order inside the Supabase Dashboard SQL Editor:
 Also configure Supabase Auth providers and callback URLs in Supabase Dashboard:
 - **Authentication -> Settings**: Enable **Allow anonymous sign-ins** (for Instant Guest wall creation; also enabled in `supabase/config.toml` for local dev) and **Enable manual linking** if you want guest sessions to link a Google account cleanly.
 - **Authentication -> Sign In / Providers -> Google**: Enable Google and add your OAuth Client ID and Secret (optional, required for Google sign-in and linking).
+  - In Google Cloud Console, add Supabase's OAuth callback to the same client: `https://<your-project-ref>.supabase.co/auth/v1/callback`. This is different from the app callback configured below.
 - **Authentication -> Sign In / Providers -> Email**: Keep Email enabled for Email & Password sign-in/sign-up and Magic Links.
 - **Authentication -> URL Configuration**:
   - Site URL: `http://localhost:3000` (or production URL)

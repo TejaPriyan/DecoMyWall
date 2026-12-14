@@ -803,7 +803,7 @@ async function compressShareImageResponse(
   try {
     const rawBuffer = Buffer.from(await rawResponse.arrayBuffer());
     const optimizedPng = await sharp(rawBuffer)
-      .png({ palette: true, quality: 82, compressionLevel: 9, effort: 7 })
+      .png({ palette: true, quality: 82, compressionLevel: 9, effort: 3 })
       .toBuffer();
 
     return new Response(new Uint8Array(optimizedPng), {

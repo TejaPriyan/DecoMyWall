@@ -46,7 +46,7 @@ export function resolveSafeNextPath(
 
 /**
  * Extracts a clean display name from Supabase `user_metadata` (`display_name`,
- * then `full_name`, then `name`), clipped to 80 characters.
+ * `full_name`, `name`, `given_name`, `preferred_username`), clipped to 80 characters.
  */
 export function extractUserDisplayName(
   userMetadata: Record<string, unknown> | null | undefined
@@ -55,7 +55,13 @@ export function extractUserDisplayName(
     return null;
   }
 
-  for (const key of ["display_name", "full_name", "name"] as const) {
+  for (const key of [
+    "display_name",
+    "full_name",
+    "name",
+    "given_name",
+    "preferred_username",
+  ] as const) {
     const raw = userMetadata[key];
     if (typeof raw !== "string") {
       continue;
@@ -68,6 +74,49 @@ export function extractUserDisplayName(
   }
 
   return null;
+}
+
+/**
+ * Returns a short, friendly first name (or email prefix) for header pills and greetings.
+ */
+export function getShortUserName(
+  displayName: string | null | undefined,
+  email?: string | null
+): string | null {
+  const cleanName = displayName?.trim();
+  if (cleanName) {
+    const firstWord = cleanName.split(/\s+/)[0] ?? cleanName;
+    return firstWord.slice(0, 18);
+  }
+  const cleanEmail = email?.trim();
+  if (cleanEmail && cleanEmail.includes("@")) {
+    const prefix = cleanEmail.split("@")[0]?.trim();
+    if (prefix) return prefix.slice(0, 18);
+  }
+  return null;
+}
+
+/**
+ * Resolves a human-readable sign-in provider label (e.g. "Google", "Email", "Guest").
+ */
+export function getAuthProviderLabel(user: {
+  is_anonymous?: boolean;
+  app_metadata?: Record<string, unknown>;
+} | null | undefined): string {
+  if (!user) return "";
+  if (user.is_anonymous) return "Guest";
+  const provider =
+    typeof user.app_metadata?.provider === "string"
+      ? user.app_metadata.provider.toLowerCase()
+      : "";
+  if (provider === "google") return "Google";
+  const providers = Array.isArray(user.app_metadata?.providers)
+    ? user.app_metadata.providers
+    : [];
+  if (providers.some((p) => String(p).toLowerCase() === "google")) {
+    return "Google";
+  }
+  return "Email";
 }
 
 function readErrorMeta(err: unknown): {

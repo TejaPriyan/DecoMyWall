@@ -37,7 +37,11 @@ import {
 } from "@/config/brand";
 import { SharePreviewBanner } from "@/components/wall/SharePreviewBanner";
 import { InstagramStorySharePanel } from "@/components/wall/InstagramStorySharePanel";
-import { formatSupabaseAuthError } from "@/lib/supabase/auth-helpers";
+import {
+  extractUserDisplayName,
+  formatSupabaseAuthError,
+  getAuthProviderLabel,
+} from "@/lib/supabase/auth-helpers";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { ApiErrorResponse, WallSummary } from "@/types/yearwoven";
 import { DeleteAccountModal } from "./DeleteAccountModal";
@@ -54,6 +58,8 @@ export function DashboardClient() {
   const router = useRouter();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userDisplayName, setUserDisplayName] = useState<string | null>(null);
+  const [authProvider, setAuthProvider] = useState<string>("");
   const [isAnonymousGuest, setIsAnonymousGuest] = useState(false);
   const [guestSigningIn, setGuestSigningIn] = useState(false);
   const [guestError, setGuestError] = useState<string | null>(null);
@@ -68,26 +74,7 @@ export function DashboardClient() {
     string | null
   >(null);
 
-  useEffect(() => {
-    setOrigin(window.location.origin);
-    setSupportsNativeShare(
-      typeof navigator !== "undefined" && typeof navigator.share === "function"
-    );
-    const supabase = createSupabaseBrowserClient();
-    if (supabase) {
-      supabase.auth
-        .getUser()
-        .then(({ data }) => {
-          if (data.user) {
-            setIsAnonymousGuest(Boolean(data.user.is_anonymous));
-            setUserEmail(data.user.email ?? null);
-          }
-        })
-        .catch(() => undefined);
-    }
-  }, []);
-
-  const fetchWalls = useCallback(async () => {
+  const fetchWalls = useCallback(async (allowSessionRetry = true) => {
     setState({ status: "loading" });
     try {
       const response = await fetch("/api/walls", { cache: "no-store" });
@@ -108,6 +95,24 @@ export function DashboardClient() {
       }
 
       if (response.status === 401) {
+        if (allowSessionRetry) {
+          const supabase = createSupabaseBrowserClient();
+          if (supabase) {
+            const { data: refreshed } = await supabase.auth
+              .refreshSession()
+              .catch(() => ({ data: { session: null } }));
+            if (refreshed.session?.user) {
+              setIsAnonymousGuest(Boolean(refreshed.session.user.is_anonymous));
+              setUserEmail(refreshed.session.user.email ?? null);
+              setUserDisplayName(
+                extractUserDisplayName(refreshed.session.user.user_metadata)
+              );
+              setAuthProvider(getAuthProviderLabel(refreshed.session.user));
+              await fetchWalls(false);
+              return;
+            }
+          }
+        }
         setState({ status: "unauthenticated" });
         return;
       }
@@ -134,6 +139,66 @@ export function DashboardClient() {
       });
     }
   }, []);
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    setSupportsNativeShare(
+      typeof navigator !== "undefined" && typeof navigator.share === "function"
+    );
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let active = true;
+    const syncUser = (
+      user:
+        | {
+            email?: string | null;
+            is_anonymous?: boolean;
+            user_metadata?: Record<string, unknown>;
+            app_metadata?: Record<string, unknown>;
+          }
+        | null
+        | undefined
+    ) => {
+      if (!active) return;
+      if (!user) {
+        setIsAnonymousGuest(false);
+        setUserEmail(null);
+        setUserDisplayName(null);
+        setAuthProvider("");
+        return;
+      }
+      setIsAnonymousGuest(Boolean(user.is_anonymous));
+      setUserEmail(user.email ?? null);
+      setUserDisplayName(extractUserDisplayName(user.user_metadata));
+      setAuthProvider(getAuthProviderLabel(user));
+    };
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (data.session?.user) {
+          syncUser(data.session.user);
+        } else {
+          return supabase.auth
+            .getUser()
+            .then(({ data: userData }) => syncUser(userData.user ?? null));
+        }
+      })
+      .catch(() => undefined);
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      syncUser(session?.user ?? null);
+      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+        void fetchWalls(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [fetchWalls]);
 
   useEffect(() => {
     void fetchWalls();
@@ -173,10 +238,16 @@ export function DashboardClient() {
       await supabase.auth.signOut().catch(() => undefined);
     }
     setUserEmail(null);
+    setUserDisplayName(null);
+    setAuthProvider("");
     setIsAnonymousGuest(false);
     setConfirmGuestSignOut(false);
-    router.push("/auth");
-    router.refresh();
+    if (typeof window !== "undefined") {
+      window.location.assign("/auth");
+    } else {
+      router.push("/auth");
+      router.refresh();
+    }
   }
 
   async function handleNativeShare(wall: WallSummary) {
@@ -226,8 +297,26 @@ export function DashboardClient() {
           My {MEMORY_YEAR} Walls
         </p>
         <h1 className="yw-font-display text-2xl sm:text-[1.85rem] font-bold text-[#f5f8f4] leading-tight">
-          People who made my {MEMORY_YEAR}
+          {!isAnonymousGuest && userDisplayName
+            ? `Welcome, ${userDisplayName}`
+            : `People who made my ${MEMORY_YEAR}`}
         </h1>
+        {state.status === "ready" && !isAnonymousGuest && (userDisplayName || userEmail) ? (
+          <div className="flex justify-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d2b579]/35 bg-white/[0.07] px-3 py-1 text-[11px] text-[#e4efe9]">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-[#38c196]"
+              />
+              <span>
+                Signed in{authProvider ? ` with ${authProvider}` : ""} as{" "}
+                <strong className="font-semibold text-[#f5f8f4]">
+                  {userDisplayName ?? userEmail}
+                </strong>
+              </span>
+            </span>
+          </div>
+        ) : null}
         {state.status === "ready" && walls.length > 0 ? (
           <p className="text-xs text-[#c2d4cd]">
             {walls.length} {walls.length === 1 ? "wall" : "walls"} ·{" "}
@@ -475,13 +564,13 @@ export function DashboardClient() {
                       </strong>
                       .{" "}
                     </>
-                  ) : userEmail ? (
+                  ) : userDisplayName || userEmail ? (
                     <>
-                      Signed in as{" "}
+                      Signed in{authProvider ? ` with ${authProvider}` : ""} as{" "}
                       <strong className="font-semibold text-[#f5f8f4]">
-                        {userEmail}
+                        {userDisplayName ?? userEmail}
                       </strong>
-                      .{" "}
+                      {userDisplayName && userEmail ? ` (${userEmail})` : ""}.{" "}
                     </>
                   ) : null}
                   You can sign out or permanently delete your account, walls,

@@ -14,6 +14,7 @@ import {
   MenuIcon,
   ShieldIcon,
   SparkIcon,
+  UserIcon,
 } from '@/components/artwork';
 import {
   BRAND_MOTTO,
@@ -24,6 +25,12 @@ import {
 } from '@/config/brand';
 import { buttonClasses } from '@/components/ui/Button';
 import { MotionToggleButton } from '@/components/ui/MotionPreferenceProvider';
+import {
+  extractUserDisplayName,
+  getAuthProviderLabel,
+  getShortUserName,
+} from '@/lib/supabase/auth-helpers';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export interface SiteHeaderProps {
   isSignedIn?: boolean;
@@ -60,6 +67,14 @@ function acquireBodyScrollLock(): () => void {
   };
 }
 
+interface HeaderAuthState {
+  signedIn: boolean;
+  isAnonymous: boolean;
+  displayName: string | null;
+  email: string | null;
+  providerLabel: string;
+}
+
 export function SiteHeader({
   isSignedIn,
   transparent = false,
@@ -70,6 +85,7 @@ export function SiteHeader({
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
   const [mounted, setMounted] = React.useState(false);
+  const [authState, setAuthState] = React.useState<HeaderAuthState | null>(null);
   const menuId = React.useId();
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
   const dialogRef = React.useRef<HTMLDivElement | null>(null);
@@ -86,6 +102,77 @@ export function SiteHeader({
     return () => {
       window.removeEventListener('scroll', handleScroll);
     };
+  }, []);
+
+  React.useEffect(() => {
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let active = true;
+
+    const applyUser = (
+      user:
+        | {
+            email?: string | null;
+            is_anonymous?: boolean;
+            user_metadata?: Record<string, unknown>;
+            app_metadata?: Record<string, unknown>;
+          }
+        | null
+        | undefined
+    ) => {
+      if (!active) return;
+      if (!user) {
+        setAuthState({
+          signedIn: false,
+          isAnonymous: false,
+          displayName: null,
+          email: null,
+          providerLabel: '',
+        });
+        return;
+      }
+      setAuthState({
+        signedIn: true,
+        isAnonymous: Boolean(user.is_anonymous),
+        displayName: extractUserDisplayName(user.user_metadata),
+        email: user.email ?? null,
+        providerLabel: getAuthProviderLabel(user),
+      });
+    };
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => applyUser(data.session?.user ?? null))
+      .catch(() => undefined);
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      applyUser(session?.user ?? null);
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleHeaderSignOut = React.useCallback(async () => {
+    const supabase = createSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => undefined);
+    }
+    setAuthState({
+      signedIn: false,
+      isAnonymous: false,
+      displayName: null,
+      email: null,
+      providerLabel: '',
+    });
+    restoreFocusOnCloseRef.current = false;
+    setMenuOpen(false);
+    if (typeof window !== 'undefined') {
+      window.location.assign('/auth');
+    }
   }, []);
 
   React.useEffect(() => {
@@ -176,10 +263,21 @@ export function SiteHeader({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  const effectiveSignedIn = authState ? authState.signedIn : isSignedIn;
+  const isPermanentAccount = Boolean(authState?.signedIn && !authState.isAnonymous);
+  const shortHeaderName = isPermanentAccount
+    ? getShortUserName(authState?.displayName, authState?.email)
+    : null;
+  const fullAccountLabel =
+    authState?.displayName || authState?.email || (authState?.isAnonymous ? 'Guest session' : null);
+
   const quickLink =
-    isSignedIn === false
+    effectiveSignedIn === false && isSignedIn === false
       ? { href: '/auth', label: 'Sign in' }
-      : { href: '/dashboard', label: 'My Walls' };
+      : {
+          href: '/dashboard',
+          label: shortHeaderName ? shortHeaderName : 'My Walls',
+        };
 
   const menuModal =
     menuOpen && mounted
@@ -225,6 +323,40 @@ export function SiteHeader({
                   <CloseIcon size={17} />
                 </button>
               </div>
+
+              {authState?.signedIn ? (
+                <div className="mt-4 rounded-2xl border border-[#d2b579]/35 bg-white/[0.07] p-3.5 flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d2b579]/20 border border-[#d2b579]/40 text-[#f3dfb1]">
+                      <UserIcon size={16} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#e4ca90]">
+                        {authState.isAnonymous
+                          ? 'Guest session'
+                          : `Signed in with ${authState.providerLabel}`}
+                      </p>
+                      <p className="yw-font-display text-sm font-semibold text-[#f5f8f4] truncate">
+                        {fullAccountLabel}
+                      </p>
+                      {authState.displayName && authState.email ? (
+                        <p className="text-[11px] text-[#c2d4cd] truncate">
+                          {authState.email}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                  {!authState.isAnonymous ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleHeaderSignOut()}
+                      className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#f5f8f4] hover:bg-white/20 transition-colors"
+                    >
+                      Sign out
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className="mt-4">
                 <Link
@@ -297,17 +429,27 @@ export function SiteHeader({
                 </Link>
 
                 <Link
-                  href="/auth"
+                  href={isPermanentAccount ? '/dashboard' : '/auth'}
                   onClick={closeForNavigation}
-                  aria-current={isActivePath('/auth') ? 'page' : undefined}
+                  aria-current={
+                    isActivePath(isPermanentAccount ? '/dashboard' : '/auth')
+                      ? 'page'
+                      : undefined
+                  }
                   className={[
                     'flex items-center justify-between gap-3 px-4 py-3 text-sm yw-font-display font-medium transition-colors',
-                    isActivePath('/auth')
+                    isActivePath(isPermanentAccount ? '/dashboard' : '/auth')
                       ? 'bg-white/12 text-[#e4ca90]'
                       : 'text-[#f5f8f4] hover:bg-white/10',
                   ].join(' ')}
                 >
-                  <span>{isSignedIn ? 'Account' : 'Sign in'}</span>
+                  <span>
+                    {isPermanentAccount
+                      ? `Account (${shortHeaderName ?? 'Signed in'})`
+                      : authState?.isAnonymous
+                        ? 'Link Google or Email'
+                        : 'Sign in'}
+                  </span>
                   <ChevronRightIcon size={15} className="text-[#c2d4cd]" />
                 </Link>
 
@@ -391,16 +533,28 @@ export function SiteHeader({
             <Link
               href={quickLink.href}
               aria-current={isActivePath(quickLink.href) ? 'page' : undefined}
+              title={
+                fullAccountLabel
+                  ? `Signed in as ${fullAccountLabel} — Open My Walls`
+                  : undefined
+              }
               className={[
-                'yw-site-header-control inline-flex items-center gap-1.5 rounded-full px-3 h-9 text-xs font-semibold yw-font-display transition-colors',
+                'yw-site-header-control inline-flex items-center gap-1.5 rounded-full px-3 h-9 text-xs font-semibold yw-font-display transition-colors max-w-[136px]',
                 'border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--yw-focus-ring)]',
                 isActivePath(quickLink.href)
                   ? 'bg-[#FDEAE9] text-[#922A30] border-[#E8B5B8]'
                   : 'bg-[#FFFFFF] text-[#33252C] border-[#E8D9CB] hover:bg-[#F6ECE1]',
               ].join(' ')}
             >
-              <GiftIcon size={14} className="text-[#c74449]" />
-              <span>{quickLink.label}</span>
+              {isPermanentAccount ? (
+                <span
+                  aria-hidden="true"
+                  className="h-2 w-2 shrink-0 rounded-full bg-[#2fa37b]"
+                />
+              ) : (
+                <GiftIcon size={14} className="text-[#c74449] shrink-0" />
+              )}
+              <span className="truncate">{quickLink.label}</span>
             </Link>
 
             <button

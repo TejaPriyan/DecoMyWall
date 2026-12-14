@@ -71,7 +71,7 @@ export function ShareDangerTab({
 
   const contributorTemplate = contributorInvite(
     wall.recipient_display_name,
-    contributeUrl,
+    wallUrl,
     wall.layout_key
   );
   const recipientTemplate = recipientReveal(latestRevealUrl || wallUrl);
@@ -235,31 +235,31 @@ export function ShareDangerTab({
             Share links &amp; QR code
           </h3>
           <p className="text-xs text-[var(--yw-ink-muted)] leading-relaxed">
-            Send the link to friends — no account needed to hang a chocolate, plushie, or note.
+            Share the wall so friends can see the scene, then choose to hang a chocolate, plushie, or note — no account needed.
           </p>
         </div>
 
         <div className="space-y-3">
           <div className="space-y-1.5">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
-              Friend invite link
+              Wall link to share
             </p>
             <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
-              {contributeUrl}
+              {wallUrl}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <CopyButton
-                text={contributeUrl}
-                label="Copy invite link"
+                text={wallUrl}
+                label="Copy wall link"
                 variant="primary"
               />
               <a
-                href={`/w/${wall.random_slug}/contribute`}
+                href={`/w/${wall.random_slug}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--yw-accent)] hover:underline px-2 py-1"
               >
-                <span>Preview form</span>
+                <span>Open wall</span>
                 <ExternalLinkIcon size={12} />
               </a>
             </div>
@@ -267,19 +267,19 @@ export function ShareDangerTab({
 
           <div className="space-y-1.5">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
-              Wall viewing link
+              Direct gift-form link (optional)
             </p>
             <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
-              {wallUrl}
+              {contributeUrl}
             </p>
-            <CopyButton text={wallUrl} label="Copy wall link" />
+            <CopyButton text={contributeUrl} label="Copy gift-form link" />
           </div>
         </div>
 
         <QRCodeCard
-          url={contributeUrl}
+          url={wallUrl}
           title={`QR for ${wall.recipient_display_name}`}
-          subtitle="Save for a card or share in a group chat"
+          subtitle="Scan to view the wall, then hang a gift"
           filename={`yearwoven-${wall.recipient_display_name}-qr`}
           size={176}
           showUrl={false}

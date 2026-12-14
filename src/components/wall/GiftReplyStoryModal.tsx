@@ -444,7 +444,7 @@ export function GiftReplyStoryModal({
   const targetPath = isSample ? "/sample" : `/w/${slug}`;
   const shareUrl = buildWallAbsoluteUrl(targetPath, clientOrigin);
   const displayDomain = (
-    clientOrigin || "https://decomywall.vercel.app"
+    clientOrigin || "https://decomywall.mylittlepet.in"
   ).replace(/^https?:\/\//, "");
   const sceneLabel = getSceneShareLabel(layoutKey);
 

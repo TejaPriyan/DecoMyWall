@@ -5,6 +5,8 @@ import {
   extractUserDisplayName,
   fetchPublicAuthProviderFlags,
   formatSupabaseAuthError,
+  getAuthProviderLabel,
+  getShortUserName,
   resolveSafeNextPath,
 } from "@/lib/supabase/auth-helpers";
 
@@ -73,6 +75,32 @@ describe("Auth Helpers, Provider Flags, and Multi-Method Auth Contracts", () => 
     const clipped = extractUserDisplayName({ full_name: longName });
     expect(clipped).not.toBeNull();
     expect(clipped?.length).toBe(80);
+
+    expect(
+      extractUserDisplayName({
+        given_name: "  Teja ",
+      })
+    ).toBe("Teja");
+
+    expect(getShortUserName("Teja Priyan", "teja@example.com")).toBe("Teja");
+    expect(getShortUserName(null, "maya.lin@example.com")).toBe("maya.lin");
+    expect(getShortUserName(null, null)).toBeNull();
+
+    expect(
+      getAuthProviderLabel({ is_anonymous: false, app_metadata: { provider: "google" } })
+    ).toBe("Google");
+    expect(
+      getAuthProviderLabel({
+        is_anonymous: false,
+        app_metadata: { provider: "email", providers: ["email", "google"] },
+      })
+    ).toBe("Google");
+    expect(
+      getAuthProviderLabel({ is_anonymous: true, app_metadata: { provider: "anonymous" } })
+    ).toBe("Guest");
+    expect(
+      getAuthProviderLabel({ is_anonymous: false, app_metadata: { provider: "email" } })
+    ).toBe("Email");
 
     expect(extractUserDisplayName(null)).toBeNull();
     expect(extractUserDisplayName(undefined)).toBeNull();
@@ -284,6 +312,27 @@ describe("Auth Helpers, Provider Flags, and Multi-Method Auth Contracts", () => 
     expect(callbackSrc).toContain("oauth_error");
     expect(callbackSrc).toContain("exchangeCodeForSession");
     expect(callbackSrc).toContain("verifyOtp");
+    expect(callbackSrc).toContain("response.cookies.set");
+
+    const middlewareSrc = fs.readFileSync(
+      path.join(ROOT, "src", "middleware.ts"),
+      "utf8"
+    );
+    expect(middlewareSrc).toContain('callbackUrl.pathname = "/api/auth/callback"');
+    expect(middlewareSrc).toContain('pathname === "/"');
+
+    const headerSrc = fs.readFileSync(
+      path.join(ROOT, "src", "components", "layout", "SiteHeader.tsx"),
+      "utf8"
+    );
+    expect(headerSrc).toContain("onAuthStateChange");
+    expect(headerSrc).toContain("extractUserDisplayName");
+    expect(headerSrc).toContain("Signed in with");
+
+    expect(dashboardSrc).toContain("extractUserDisplayName");
+    expect(dashboardSrc).toContain("refreshSession");
+    expect(wizardSrc).toContain("extractUserDisplayName");
+    expect(wizardSrc).toContain("refreshSession");
 
     const configSrc = fs.readFileSync(
       path.join(ROOT, "src", "lib", "supabase", "config.ts"),

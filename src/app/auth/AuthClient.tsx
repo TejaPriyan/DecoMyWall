@@ -25,6 +25,7 @@ import {
   extractUserDisplayName,
   fetchPublicAuthProviderFlags,
   formatSupabaseAuthError,
+  getAuthProviderLabel,
   resolveSafeNextPath,
   type PublicAuthProviderFlags,
 } from "@/lib/supabase/auth-helpers";
@@ -49,6 +50,7 @@ interface CurrentAuthUser {
   email: string | null;
   isAnonymous: boolean;
   displayName: string | null;
+  providerLabel: string;
 }
 
 const MIN_PASSWORD_LENGTH = 6;
@@ -110,16 +112,58 @@ export function AuthClient() {
 
   useEffect(() => {
     let active = true;
+    const supabase = createSupabaseBrowserClient();
+
+    const applySessionUser = (
+      user:
+        | {
+            id: string;
+            email?: string | null;
+            is_anonymous?: boolean;
+            user_metadata?: Record<string, unknown>;
+            app_metadata?: Record<string, unknown>;
+          }
+        | null
+        | undefined,
+      autoRedirectPermanent = false
+    ) => {
+      if (!active) return;
+      if (!user) {
+        setCurrentUser(null);
+        return;
+      }
+      const resolved: CurrentAuthUser = {
+        id: user.id,
+        email: user.email ?? null,
+        isAnonymous: Boolean(user.is_anonymous),
+        displayName: extractUserDisplayName(user.user_metadata),
+        providerLabel: getAuthProviderLabel(user),
+      };
+      setCurrentUser(resolved);
+      if (!resolved.isAnonymous && autoRedirectPermanent) {
+        window.location.assign(nextPath);
+      } else if (resolved.isAnonymous && resolved.displayName) {
+        setUpgradeDisplayName(resolved.displayName);
+      }
+    };
 
     async function checkConfigAndSession() {
-      const supabase = createSupabaseBrowserClient();
-      const [healthRes, flags, userRes] = await Promise.all([
+      const [healthRes, flags, resolvedUser] = await Promise.all([
         fetch("/api/health", { cache: "no-store" }).catch(() => null),
         fetchPublicAuthProviderFlags(
           process.env.NEXT_PUBLIC_SUPABASE_URL,
           process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
         ),
-        supabase ? supabase.auth.getUser().catch(() => null) : Promise.resolve(null),
+        supabase
+          ? supabase.auth
+              .getSession()
+              .then(async ({ data }) => {
+                if (data.session?.user) return data.session.user;
+                const res = await supabase.auth.getUser().catch(() => null);
+                return res?.data?.user ?? null;
+              })
+              .catch(() => null)
+          : Promise.resolve(null),
       ]);
 
       if (!active) return;
@@ -135,19 +179,8 @@ export function AuthClient() {
         }
       }
 
-      if (userRes?.data?.user) {
-        const resolved: CurrentAuthUser = {
-          id: userRes.data.user.id,
-          email: userRes.data.user.email ?? null,
-          isAnonymous: Boolean(userRes.data.user.is_anonymous),
-          displayName: extractUserDisplayName(userRes.data.user.user_metadata),
-        };
-        setCurrentUser(resolved);
-        if (!resolved.isAnonymous) {
-          router.replace(nextPath);
-        } else if (resolved.displayName) {
-          setUpgradeDisplayName(resolved.displayName);
-        }
+      if (resolvedUser) {
+        applySessionUser(resolvedUser, true);
       }
 
       setCheckingSession(false);
@@ -155,8 +188,19 @@ export function AuthClient() {
 
     void checkConfigAndSession();
 
+    const subscription = supabase
+      ? supabase.auth.onAuthStateChange((event, session) => {
+          if (event === "SIGNED_IN" && session?.user) {
+            applySessionUser(session.user, !session.user.is_anonymous);
+          } else if (event === "SIGNED_OUT") {
+            applySessionUser(null, false);
+          }
+        }).data.subscription
+      : null;
+
     return () => {
       active = false;
+      subscription?.unsubscribe();
     };
   }, [nextPath, router]);
 
@@ -198,8 +242,7 @@ export function AuthClient() {
         return;
       }
 
-      router.replace(nextPath);
-      router.refresh();
+      window.location.assign(nextPath);
     } catch (err) {
       setErrorMessage(formatSupabaseAuthError(err, "guest"));
     } finally {
@@ -287,8 +330,7 @@ export function AuthClient() {
           return;
         }
 
-        router.replace(nextPath);
-        router.refresh();
+        window.location.assign(nextPath);
         return;
       }
 
@@ -322,8 +364,7 @@ export function AuthClient() {
       }
 
       if (data.session) {
-        router.replace(nextPath);
-        router.refresh();
+        window.location.assign(nextPath);
         return;
       }
 
@@ -479,12 +520,12 @@ export function AuthClient() {
           email: data.user.email,
           isAnonymous: false,
           displayName: extractUserDisplayName(data.user.user_metadata),
+          providerLabel: getAuthProviderLabel(data.user),
         });
         setStatusMessage(
           `Your guest walls are now saved permanently under ${data.user.email}.`
         );
-        router.replace(nextPath);
-        router.refresh();
+        window.location.assign(nextPath);
         return;
       }
 
@@ -822,13 +863,20 @@ export function AuthClient() {
           <div className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#79d8ba]/18 text-[#79d8ba] border border-[#79d8ba]/35 mx-auto">
             <CheckIcon size={20} />
           </div>
-          <p className="text-sm text-[#c2d4cd]">
-            Signed in as{" "}
-            <strong className="font-semibold text-[#f5f8f4]">
-              {currentUser.email ?? currentUser.displayName ?? "Signed-in owner"}
-            </strong>
-            .
-          </p>
+          <div className="space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#e4ca90]">
+              Signed in
+              {currentUser.providerLabel
+                ? ` with ${currentUser.providerLabel}`
+                : ""}
+            </p>
+            <p className="yw-font-display text-lg font-semibold text-[#f5f8f4]">
+              {currentUser.displayName ?? currentUser.email ?? "Signed-in owner"}
+            </p>
+            {currentUser.displayName && currentUser.email ? (
+              <p className="text-xs text-[#c2d4cd]">{currentUser.email}</p>
+            ) : null}
+          </div>
           <div className="flex flex-col gap-2">
             <Link
               href={nextPath}
