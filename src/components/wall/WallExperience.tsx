@@ -2,14 +2,18 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   AddIcon,
   ArrowRightIcon,
   CalendarIcon,
+  CheckIcon,
   ChevronDownIcon,
   ClockIcon,
   ConstellationIcon,
+  DeleteIcon,
   EmptyWallIllustration,
+  EyeOffIcon,
   ListIcon,
   LockIcon,
   PrintIcon,
@@ -20,22 +24,28 @@ import {
   TreeIcon,
   UnlockIcon,
   WallGridIcon,
+  WarningIcon,
 } from '@/components/artwork';
 import {
   Alert,
+  Badge,
   Button,
   buttonClasses,
   Card,
   EmptyState,
+  Input,
   Modal,
 } from '@/components/ui';
 import { KeepsakePosterView } from '@/components/poster';
 import { MEMORY_YEAR, WISH_YEAR } from '@/config/brand';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type {
+  ApiErrorResponse,
   LayoutKey,
   PublicContributionDTO,
   PublicMediaDTO,
   PublicWallDTO,
+  VisibilityMode,
   WallAccessResponse,
   WallViewMode,
 } from '@/types/yearwoven';
@@ -270,9 +280,129 @@ export function WallExperience({
     React.useState<PublicContributionDTO | null>(null);
   const [replyStoryContribution, setReplyStoryContribution] =
     React.useState<PublicContributionDTO | null>(null);
+  const router = useRouter();
   const [shareOpen, setShareOpen] = React.useState(false);
   const [ownerToolsOpen, setOwnerToolsOpen] = React.useState(false);
   const [samplePosterOpen, setSamplePosterOpen] = React.useState(false);
+  const [ownerPrivacyBusy, setOwnerPrivacyBusy] =
+    React.useState<VisibilityMode | null>(null);
+  const [ownerActionFeedback, setOwnerActionFeedback] = React.useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = React.useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = React.useState('');
+  const [deletingWall, setDeletingWall] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
+
+  const handleQuickVisibilityChange = React.useCallback(
+    async (nextMode: VisibilityMode, allowSessionRetry = true) => {
+      if (!wall || isSample) return;
+      if (wall.visibility_mode === nextMode) return;
+
+      setOwnerPrivacyBusy(nextMode);
+      setOwnerActionFeedback(null);
+
+      try {
+        const response = await fetch(`/api/walls/${encodeURIComponent(wall.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visibility_mode: nextMode }),
+        });
+
+        if (response.status === 401 && allowSessionRetry) {
+          const supabase = createSupabaseBrowserClient();
+          if (supabase) {
+            const { data: refreshed } = await supabase.auth
+              .refreshSession()
+              .catch(() => ({ data: { session: null } }));
+            if (refreshed.session?.user) {
+              await handleQuickVisibilityChange(nextMode, false);
+              return;
+            }
+          }
+        }
+
+        const payload = (await response.json().catch(() => ({}))) as ApiErrorResponse;
+        if (!response.ok) {
+          setOwnerActionFeedback({
+            kind: 'error',
+            message:
+              payload.error ||
+              'Could not update wall privacy right now. Please try again.',
+          });
+          return;
+        }
+
+        await onRefresh?.();
+        const messages: Record<VisibilityMode, string> = {
+          gifts_only:
+            'Secret notes are now ON — friends see hanging gifts, only you can read the notes.',
+          link_can_view:
+            'Wall is now Open — everyone with the link can read published notes.',
+          creator_only:
+            'Wall is now Hidden — only you can view this wall while signed in.',
+          recipient_reveal:
+            'Surprise Reveal mode is active — notes stay sealed until your reveal date.',
+        };
+        setOwnerActionFeedback({
+          kind: 'success',
+          message: messages[nextMode],
+        });
+      } catch {
+        setOwnerActionFeedback({
+          kind: 'error',
+          message: 'A network error occurred while updating wall privacy.',
+        });
+      } finally {
+        setOwnerPrivacyBusy(null);
+      }
+    },
+    [wall, isSample, onRefresh]
+  );
+
+  const handleDeleteWall = React.useCallback(
+    async (allowSessionRetry = true) => {
+      if (!wall || isSample) return;
+      setDeletingWall(true);
+      setDeleteError(null);
+
+      try {
+        const response = await fetch(`/api/walls/${encodeURIComponent(wall.id)}`, {
+          method: 'DELETE',
+        });
+
+        if (response.status === 401 && allowSessionRetry) {
+          const supabase = createSupabaseBrowserClient();
+          if (supabase) {
+            const { data: refreshed } = await supabase.auth
+              .refreshSession()
+              .catch(() => ({ data: { session: null } }));
+            if (refreshed.session?.user) {
+              await handleDeleteWall(false);
+              return;
+            }
+          }
+        }
+
+        const payload = (await response.json().catch(() => ({}))) as ApiErrorResponse;
+        if (!response.ok) {
+          setDeleteError(payload.error || 'Could not delete this wall right now.');
+          return;
+        }
+
+        setDeleteModalOpen(false);
+        setOwnerToolsOpen(false);
+        router.push('/dashboard');
+        router.refresh();
+      } catch {
+        setDeleteError('A network error occurred while deleting this wall.');
+      } finally {
+        setDeletingWall(false);
+      }
+    },
+    [wall, isSample, router]
+  );
 
   React.useEffect(() => {
     if (!initialViewMode && wall?.layout_key) {
@@ -566,10 +696,41 @@ export function WallExperience({
                   {effectiveIsOwner ? <UnlockIcon size={11} /> : <LockIcon size={11} />}
                   <span>
                     {effectiveIsOwner
-                      ? 'Tap any gift to unwrap'
+                      ? 'Secret notes ON · Tap gifts to unwrap'
                       : `Secret notes for ${wall.recipient_display_name}`}
                   </span>
                 </span>
+              </>
+            ) : effectiveIsOwner && !isSample ? (
+              <>
+                <span aria-hidden="true" className="opacity-50">
+                  &middot;
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOwnerActionFeedback(null);
+                    setOwnerToolsOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#d2b579]/40 bg-black/25 px-2.5 py-0.5 text-[0.72rem] font-semibold text-[#e4ca90] hover:border-[#d2b579] transition-colors"
+                >
+                  {wall.visibility_mode === 'creator_only' ? (
+                    <>
+                      <EyeOffIcon size={11} />
+                      <span>Hidden (Only you) · Change</span>
+                    </>
+                  ) : wall.visibility_mode === 'link_can_view' ? (
+                    <>
+                      <UnlockIcon size={11} />
+                      <span>Open to everyone · Change</span>
+                    </>
+                  ) : (
+                    <>
+                      <ClockIcon size={11} />
+                      <span>Surprise reveal · Change</span>
+                    </>
+                  )}
+                </button>
               </>
             ) : null}
           </div>
@@ -962,87 +1123,263 @@ export function WallExperience({
 
       {/* Owner Tools Sheet (only for authenticated wall owner on live walls) */}
       {resolvedData.isCreator && !isSample ? (
-        <Modal
-          open={ownerToolsOpen}
-          onClose={() => setOwnerToolsOpen(false)}
-          title="Manage & Keepsake Poster"
-          description={`Controls for ${wall.recipient_display_name}'s ${MEMORY_YEAR} wall.`}
-          size="sm"
-          className={FROSTED_PINE_MODAL_CLASS}
-        >
-          <div className="space-y-2.5">
-            <Link
-              href={`/w/${wall.random_slug}/manage`}
-              onClick={() => setOwnerToolsOpen(false)}
-              className={buttonClasses({
-                variant: 'primary',
-                size: 'md',
-                fullWidth: true,
-              })}
-            >
-              <SlidersIcon size={16} />
-              <span>Moderation &amp; Wall Settings</span>
-            </Link>
+        <>
+          <Modal
+            open={ownerToolsOpen}
+            onClose={() => {
+              setOwnerToolsOpen(false);
+              setOwnerActionFeedback(null);
+            }}
+            title="Manage Wall & Privacy"
+            description={`Controls for ${wall.recipient_display_name}'s ${MEMORY_YEAR} wall.`}
+            size="sm"
+            className={FROSTED_PINE_MODAL_CLASS}
+          >
+            <div className="space-y-4">
+              {/* Instant 1-Tap Wall Privacy Switcher */}
+              <div className="space-y-2 rounded-[20px] border border-white/15 bg-black/25 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#e4ca90]">
+                    Wall visibility
+                  </p>
+                  <Badge variant="scheduled" size="sm" showDefaultIcon={false}>
+                    {wall.visibility_mode === 'gifts_only'
+                      ? 'Secret notes ON'
+                      : wall.visibility_mode === 'link_can_view'
+                        ? 'Open to everyone'
+                        : wall.visibility_mode === 'creator_only'
+                          ? 'Hidden (Only you)'
+                          : 'Surprise reveal'}
+                  </Badge>
+                </div>
 
-            <Link
-              href={`/w/${wall.random_slug}/poster`}
-              onClick={() => setOwnerToolsOpen(false)}
-              className={buttonClasses({
-                variant: 'glass',
-                size: 'md',
-                fullWidth: true,
-              })}
-            >
-              <PrintIcon size={16} />
-              <span>Keepsake Poster &amp; SVG</span>
-            </Link>
+                {ownerActionFeedback ? (
+                  <Alert
+                    variant={ownerActionFeedback.kind}
+                    onDismiss={() => setOwnerActionFeedback(null)}
+                  >
+                    {ownerActionFeedback.message}
+                  </Alert>
+                ) : null}
 
-            <Button
-              type="button"
-              variant="glass"
-              size="md"
-              fullWidth
-              leftIcon={<ShareIcon size={16} />}
-              onClick={() => {
-                setOwnerToolsOpen(false);
-                setShareOpen(true);
-              }}
-            >
-              Share Link &amp; QR Code
-            </Button>
+                <div className="space-y-1.5" role="group" aria-label="Change who can read notes on this wall">
+                  {(
+                    [
+                      {
+                        mode: 'gifts_only' as VisibilityMode,
+                        title: 'Secret notes ON (Hide from friends)',
+                        desc: 'Friends see hanging gifts, only you read the notes inside.',
+                        Icon: LockIcon,
+                      },
+                      {
+                        mode: 'link_can_view' as VisibilityMode,
+                        title: 'Open wall (Everyone can read)',
+                        desc: 'Anyone with the link can open and read every published note.',
+                        Icon: UnlockIcon,
+                      },
+                      {
+                        mode: 'creator_only' as VisibilityMode,
+                        title: 'Hide whole wall (Only me)',
+                        desc: 'Completely hidden from guests until you open it again.',
+                        Icon: EyeOffIcon,
+                      },
+                    ] as const
+                  ).map(({ mode, title: optTitle, desc, Icon }) => {
+                    const active = wall.visibility_mode === mode;
+                    const busy = ownerPrivacyBusy === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={ownerPrivacyBusy !== null}
+                        onClick={() => void handleQuickVisibilityChange(mode)}
+                        className={[
+                          'w-full rounded-[16px] border px-3 py-2.5 text-left transition-all',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]',
+                          active
+                            ? 'border-[#e4ca90] bg-[#d2b579]/18 text-[#f5f8f4]'
+                            : 'border-white/12 bg-white/[0.04] text-[#c2d4cd] hover:border-white/30 hover:bg-white/[0.08]',
+                        ].join(' ')}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <span
+                            className={[
+                              'mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border',
+                              active
+                                ? 'border-[#e4ca90]/70 bg-[#d2b579]/25 text-[#f3dfb1]'
+                                : 'border-white/15 bg-white/10 text-[#c2d4cd]',
+                            ].join(' ')}
+                          >
+                            {active ? <CheckIcon size={13} /> : <Icon size={13} />}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="yw-font-display text-xs font-semibold text-[#f5f8f4] leading-snug">
+                              {busy ? 'Saving...' : optTitle}
+                            </p>
+                            <p className="text-[11px] leading-relaxed text-[#c2d4cd]">
+                              {desc}
+                            </p>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-            <Button
-              type="button"
-              variant="glass"
-              size="md"
-              fullWidth
-              leftIcon={<SparkIcon size={16} />}
-              onClick={() => {
-                setOwnerToolsOpen(false);
-                if (filteredContributions.length > 0) {
-                  setSelectedGiftId(filteredContributions[0].id);
-                } else {
-                  setRewindDrawerOpen(true);
-                }
-              }}
-            >
-              Unwrap Gifts
-            </Button>
+              <div className="space-y-2">
+                <Link
+                  href={`/w/${wall.random_slug}/manage`}
+                  onClick={() => setOwnerToolsOpen(false)}
+                  className={buttonClasses({
+                    variant: 'primary',
+                    size: 'md',
+                    fullWidth: true,
+                  })}
+                >
+                  <SlidersIcon size={16} />
+                  <span>Full Settings &amp; Moderation</span>
+                </Link>
 
-            <Link
-              href={`/w/${wall.random_slug}/contribute`}
-              onClick={() => setOwnerToolsOpen(false)}
-              className={buttonClasses({
-                variant: 'ghost',
-                size: 'md',
-                fullWidth: true,
-              })}
-            >
-              <AddIcon size={16} />
-              <span>Hang a Gift Myself</span>
-            </Link>
-          </div>
-        </Modal>
+                <Link
+                  href={`/w/${wall.random_slug}/poster`}
+                  onClick={() => setOwnerToolsOpen(false)}
+                  className={buttonClasses({
+                    variant: 'glass',
+                    size: 'md',
+                    fullWidth: true,
+                  })}
+                >
+                  <PrintIcon size={16} />
+                  <span>Keepsake Poster &amp; SVG</span>
+                </Link>
+
+                <Button
+                  type="button"
+                  variant="glass"
+                  size="md"
+                  fullWidth
+                  leftIcon={<ShareIcon size={16} />}
+                  onClick={() => {
+                    setOwnerToolsOpen(false);
+                    setShareOpen(true);
+                  }}
+                >
+                  Share Link &amp; QR Code
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="glass"
+                  size="md"
+                  fullWidth
+                  leftIcon={<SparkIcon size={16} />}
+                  onClick={() => {
+                    setOwnerToolsOpen(false);
+                    if (filteredContributions.length > 0) {
+                      setSelectedGiftId(filteredContributions[0].id);
+                    } else {
+                      setRewindDrawerOpen(true);
+                    }
+                  }}
+                >
+                  Unwrap Gifts
+                </Button>
+
+                <Link
+                  href={`/w/${wall.random_slug}/contribute`}
+                  onClick={() => setOwnerToolsOpen(false)}
+                  className={buttonClasses({
+                    variant: 'ghost',
+                    size: 'md',
+                    fullWidth: true,
+                  })}
+                >
+                  <AddIcon size={16} />
+                  <span>Hang a Gift Myself</span>
+                </Link>
+              </div>
+
+              {/* Direct Delete Wall option inside Manage */}
+              <div className="border-t border-white/15 pt-3">
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  fullWidth
+                  leftIcon={<DeleteIcon size={15} />}
+                  onClick={() => {
+                    setOwnerToolsOpen(false);
+                    setDeleteConfirmText('');
+                    setDeleteError(null);
+                    setDeleteModalOpen(true);
+                  }}
+                >
+                  Delete this wall permanently
+                </Button>
+              </div>
+            </div>
+          </Modal>
+
+          <Modal
+            open={deleteModalOpen}
+            onClose={() => {
+              if (!deletingWall) setDeleteModalOpen(false);
+            }}
+            title={`Delete ${wall.recipient_display_name}'s wall?`}
+            description="This permanently removes the wall, every gift note, and all uploaded photos."
+            size="sm"
+            className={FROSTED_PINE_MODAL_CLASS}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="glass"
+                  onClick={() => setDeleteModalOpen(false)}
+                  disabled={deletingWall}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  disabled={
+                    deleteConfirmText.trim().toLowerCase() !==
+                    wall.recipient_display_name.trim().toLowerCase()
+                  }
+                  loading={deletingWall}
+                  loadingText="Deleting..."
+                  onClick={() => void handleDeleteWall()}
+                >
+                  Permanently delete
+                </Button>
+              </>
+            }
+          >
+            <div className="space-y-3">
+              {deleteError ? (
+                <Alert variant="error" onDismiss={() => setDeleteError(null)}>
+                  {deleteError}
+                </Alert>
+              ) : null}
+              <Alert variant="warning">
+                <span className="inline-flex items-start gap-1.5">
+                  <WarningIcon size={14} className="mt-0.5 shrink-0" />
+                  <span>
+                    This action cannot be undone. Every note and photo on this wall will be permanently deleted.
+                  </span>
+                </span>
+              </Alert>
+              <Input
+                label={`Type "${wall.recipient_display_name}" to confirm`}
+                value={deleteConfirmText}
+                onChange={(event) => setDeleteConfirmText(event.target.value)}
+                placeholder={wall.recipient_display_name}
+              />
+            </div>
+          </Modal>
+        </>
       ) : null}
 
       {/* Photo Lightbox, Report, Share, Demo Gift, and Sample Poster Modals */}

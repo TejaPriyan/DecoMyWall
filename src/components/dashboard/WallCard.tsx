@@ -6,11 +6,13 @@ import {
   ClockIcon,
   CuteTopper,
   ExternalLinkIcon,
+  EyeOffIcon,
   GiftIcon,
   LockIcon,
   PrintIcon,
   QrIcon,
   SlidersIcon,
+  UnlockIcon,
 } from "@/components/artwork";
 import { Badge, Button, CopyButton, buttonClasses } from "@/components/ui";
 import { getLayoutMeta } from "@/config/brand";
@@ -101,7 +103,19 @@ export function WallCard({ wall, origin, onOpenQr }: WallCardProps) {
               <Badge variant="neutral" size="sm" icon={<LockIcon size={11} />}>
                 Secret notes
               </Badge>
-            ) : null}
+            ) : wall.visibility_mode === "link_can_view" ? (
+              <Badge variant="published" size="sm" icon={<UnlockIcon size={11} />}>
+                Open to everyone
+              </Badge>
+            ) : wall.visibility_mode === "creator_only" ? (
+              <Badge variant="hidden" size="sm" icon={<EyeOffIcon size={11} />}>
+                Hidden (Only you)
+              </Badge>
+            ) : (
+              <Badge variant="scheduled" size="sm" icon={<ClockIcon size={11} />}>
+                Surprise reveal
+              </Badge>
+            )}
 
             {wall.has_pin ? (
               <Badge variant="neutral" size="sm" icon={<LockIcon size={11} />}>

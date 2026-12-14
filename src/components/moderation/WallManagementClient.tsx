@@ -6,14 +6,20 @@ import { useRouter } from 'next/navigation';
 import {
   AddIcon,
   ArrowLeftIcon,
+  CheckIcon,
+  ClockIcon,
+  DeleteIcon,
   ExternalLinkIcon,
+  EyeOffIcon,
   FlagIcon,
   LockIcon,
   PrintIcon,
   ShareIcon,
   ShieldIcon,
   SlidersIcon,
+  UnlockIcon,
   WallGridIcon,
+  WarningIcon,
 } from '@/components/artwork';
 import {
   Alert,
@@ -22,14 +28,18 @@ import {
   buttonClasses,
   Card,
   EmptyState,
+  Input,
   LoadingSkeleton,
+  Modal,
   Tabs,
 } from '@/components/ui';
 import { getWallDisplayTitle } from '@/components/wall/wall-utils';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type {
   ApiErrorResponse,
   CreatorContributionDTO,
   ReportWithContribution,
+  VisibilityMode,
   WallInviteSummary,
   WallSummary,
 } from '@/types/yearwoven';
@@ -60,6 +70,16 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
   const router = useRouter();
   const [state, setState] = React.useState<LoadState>({ status: 'loading' });
   const [activeTab, setActiveTab] = React.useState<string>('moderation');
+  const [quickPrivacyBusy, setQuickPrivacyBusy] =
+    React.useState<VisibilityMode | null>(null);
+  const [quickFeedback, setQuickFeedback] = React.useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = React.useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = React.useState('');
+  const [deletingWall, setDeletingWall] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
   const loadAll = React.useCallback(
     async (knownWallId?: string) => {
@@ -312,6 +332,125 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
     await loadAll(wall.id);
   };
 
+  const handleQuickVisibility = async (
+    nextMode: VisibilityMode,
+    allowSessionRetry = true
+  ) => {
+    if (wall.visibility_mode === nextMode) return;
+    setQuickPrivacyBusy(nextMode);
+    setQuickFeedback(null);
+
+    try {
+      const response = await fetch(`/api/walls/${encodeURIComponent(wall.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visibility_mode: nextMode }),
+      });
+
+      if (response.status === 401 && allowSessionRetry) {
+        const supabase = createSupabaseBrowserClient();
+        if (supabase) {
+          const { data: refreshed } = await supabase.auth
+            .refreshSession()
+            .catch(() => ({ data: { session: null } }));
+          if (refreshed.session?.user) {
+            await handleQuickVisibility(nextMode, false);
+            return;
+          }
+        }
+      }
+
+      const data = (await response.json().catch(() => ({}))) as
+        | { wall?: WallSummary }
+        | ApiErrorResponse;
+
+      if (!response.ok) {
+        setQuickFeedback({
+          kind: 'error',
+          message:
+            (data as ApiErrorResponse).error ||
+            'Could not update wall visibility right now.',
+        });
+        return;
+      }
+
+      if ((data as { wall?: WallSummary }).wall) {
+        setState((prev) =>
+          prev.status === 'ready'
+            ? { ...prev, wall: (data as { wall: WallSummary }).wall }
+            : prev
+        );
+      }
+
+      const messages: Record<VisibilityMode, string> = {
+        gifts_only:
+          'Secret notes are now ON — friends see hanging gifts, only you can read the notes.',
+        link_can_view:
+          'Wall is now Open — everyone with the link can read published notes.',
+        creator_only:
+          'Wall is now Hidden — only you can view this wall while signed in.',
+        recipient_reveal:
+          'Surprise Reveal mode is active — notes stay sealed until your reveal date.',
+      };
+      setQuickFeedback({ kind: 'success', message: messages[nextMode] });
+    } catch {
+      setQuickFeedback({
+        kind: 'error',
+        message: 'A network error occurred while updating wall visibility.',
+      });
+    } finally {
+      setQuickPrivacyBusy(null);
+    }
+  };
+
+  const handleDeleteWall = async (allowSessionRetry = true) => {
+    setDeletingWall(true);
+    setDeleteError(null);
+
+    try {
+      const response = await fetch(`/api/walls/${encodeURIComponent(wall.id)}`, {
+        method: 'DELETE',
+      });
+
+      if (response.status === 401 && allowSessionRetry) {
+        const supabase = createSupabaseBrowserClient();
+        if (supabase) {
+          const { data: refreshed } = await supabase.auth
+            .refreshSession()
+            .catch(() => ({ data: { session: null } }));
+          if (refreshed.session?.user) {
+            await handleDeleteWall(false);
+            return;
+          }
+        }
+      }
+
+      const data = (await response.json().catch(() => ({}))) as ApiErrorResponse;
+      if (!response.ok) {
+        setDeleteError(data.error || 'Could not delete this wall right now.');
+        return;
+      }
+
+      setDeleteModalOpen(false);
+      router.push('/dashboard');
+      router.refresh();
+    } catch {
+      setDeleteError('A network error occurred while deleting this wall.');
+    } finally {
+      setDeletingWall(false);
+    }
+  };
+
+  const openDeleteModal = () => {
+    setDeleteConfirmText('');
+    setDeleteError(null);
+    setDeleteModalOpen(true);
+  };
+
+  const deleteMatches =
+    deleteConfirmText.trim().toLowerCase() ===
+    wall.recipient_display_name.trim().toLowerCase();
+
   return (
     <div className="space-y-6 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -345,6 +484,15 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
             <PrintIcon size={14} />
             <span>Keepsake Poster</span>
           </Link>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            leftIcon={<DeleteIcon size={14} />}
+            onClick={openDeleteModal}
+          >
+            Delete Wall
+          </Button>
         </div>
       </div>
 
@@ -357,6 +505,23 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
               <Badge variant={wall.status === 'active' ? 'published' : 'closed'}>
                 {wall.status === 'active' ? 'Accepting notes' : wall.status}
               </Badge>
+              {wall.visibility_mode === 'gifts_only' ? (
+                <Badge variant="scheduled" icon={<LockIcon size={12} />}>
+                  Secret notes ON
+                </Badge>
+              ) : wall.visibility_mode === 'link_can_view' ? (
+                <Badge variant="published" icon={<UnlockIcon size={12} />}>
+                  Open to everyone
+                </Badge>
+              ) : wall.visibility_mode === 'creator_only' ? (
+                <Badge variant="hidden" icon={<EyeOffIcon size={12} />}>
+                  Hidden (Only you)
+                </Badge>
+              ) : (
+                <Badge variant="scheduled" icon={<ClockIcon size={12} />}>
+                  Surprise reveal
+                </Badge>
+              )}
               {wall.has_pin ? (
                 <Badge variant="neutral" icon={<LockIcon size={12} />}>
                   PIN enabled
@@ -400,6 +565,91 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
               </dd>
             </div>
           </dl>
+        </div>
+
+        {/* Instant 1-Tap Visibility Switcher right inside Manage */}
+        <div className="border-t border-[var(--yw-border)] pt-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[var(--yw-ink-muted)]">
+              Quick privacy switch — hide or open this wall anytime
+            </p>
+          </div>
+
+          {quickFeedback ? (
+            <Alert
+              variant={quickFeedback.kind}
+              onDismiss={() => setQuickFeedback(null)}
+            >
+              {quickFeedback.message}
+            </Alert>
+          ) : null}
+
+          <div
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+            role="group"
+            aria-label="Quick wall visibility switcher"
+          >
+            {(
+              [
+                {
+                  mode: 'gifts_only' as VisibilityMode,
+                  label: 'Secret notes (Hide notes)',
+                  hint: 'Friends see gifts, only you read notes',
+                  Icon: LockIcon,
+                },
+                {
+                  mode: 'link_can_view' as VisibilityMode,
+                  label: 'Open wall (Everyone)',
+                  hint: 'Anyone with the link can read notes',
+                  Icon: UnlockIcon,
+                },
+                {
+                  mode: 'creator_only' as VisibilityMode,
+                  label: 'Hide whole wall',
+                  hint: 'Only you can view while editing',
+                  Icon: EyeOffIcon,
+                },
+              ] as const
+            ).map(({ mode, label, hint, Icon }) => {
+              const active = wall.visibility_mode === mode;
+              const busy = quickPrivacyBusy === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={quickPrivacyBusy !== null}
+                  onClick={() => void handleQuickVisibility(mode)}
+                  className={[
+                    'flex items-start gap-2.5 rounded-[16px] border-2 px-3 py-2.5 text-left transition-all',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--yw-focus-ring)]',
+                    active
+                      ? 'border-[var(--yw-accent)] bg-[var(--yw-accent-soft)]'
+                      : 'border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] hover:border-[var(--yw-border-strong)]',
+                  ].join(' ')}
+                >
+                  <span
+                    className={[
+                      'mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
+                      active
+                        ? 'bg-[var(--yw-accent)] text-white'
+                        : 'bg-[var(--yw-surface)] text-[var(--yw-ink-muted)] border border-[var(--yw-border)]',
+                    ].join(' ')}
+                  >
+                    {active ? <CheckIcon size={12} /> : <Icon size={12} />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold text-[var(--yw-ink)] leading-snug">
+                      {busy ? 'Updating...' : label}
+                    </span>
+                    <span className="block text-[0.7rem] text-[var(--yw-ink-muted)] leading-snug">
+                      {hint}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </Card>
 
@@ -448,6 +698,7 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
                     prev.status === 'ready' ? { ...prev, wall: updated } : prev
                   );
                 }}
+                onRequestDeleteWall={openDeleteModal}
               />
             ),
           },
@@ -476,6 +727,60 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
           },
         ]}
       />
+
+      <Modal
+        open={deleteModalOpen}
+        onClose={() => {
+          if (!deletingWall) setDeleteModalOpen(false);
+        }}
+        title={`Delete ${wall.recipient_display_name}'s wall?`}
+        description="This permanently removes the wall, every gift note, and all uploaded photos from storage."
+        size="sm"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setDeleteModalOpen(false)}
+              disabled={deletingWall}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={!deleteMatches}
+              loading={deletingWall}
+              loadingText="Deleting..."
+              onClick={() => void handleDeleteWall()}
+            >
+              Permanently delete
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {deleteError ? (
+            <Alert variant="error" onDismiss={() => setDeleteError(null)}>
+              {deleteError}
+            </Alert>
+          ) : null}
+          <Alert variant="warning">
+            <span className="inline-flex items-start gap-1.5">
+              <WarningIcon size={14} className="mt-0.5 shrink-0" />
+              <span>
+                This action cannot be reversed. Download a Keepsake Poster first if you want a backup copy.
+              </span>
+            </span>
+          </Alert>
+          <Input
+            label={`Type "${wall.recipient_display_name}" to confirm`}
+            value={deleteConfirmText}
+            onChange={(event) => setDeleteConfirmText(event.target.value)}
+            placeholder={wall.recipient_display_name}
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

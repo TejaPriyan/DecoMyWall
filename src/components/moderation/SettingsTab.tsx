@@ -1,7 +1,17 @@
 'use client';
 
 import * as React from 'react';
-import { CheckIcon, CuteTopper, KeyIcon, LockIcon } from '@/components/artwork';
+import {
+  CheckIcon,
+  ClockIcon,
+  CuteTopper,
+  DeleteIcon,
+  EyeOffIcon,
+  KeyIcon,
+  LockIcon,
+  UnlockIcon,
+  WarningIcon,
+} from '@/components/artwork';
 import {
   Alert,
   Badge,
@@ -38,6 +48,7 @@ import type {
 export interface SettingsTabProps {
   wall: WallSummary;
   onUpdated: (updated: WallSummary) => void;
+  onRequestDeleteWall?: () => void;
 }
 
 function toDatetimeLocalValue(iso: string | null | undefined): string {
@@ -50,7 +61,11 @@ function toDatetimeLocalValue(iso: string | null | undefined): string {
   )}:${pad(date.getMinutes())}`;
 }
 
-export function SettingsTab({ wall, onUpdated }: SettingsTabProps) {
+export function SettingsTab({
+  wall,
+  onUpdated,
+  onRequestDeleteWall,
+}: SettingsTabProps) {
   const [recipientName, setRecipientName] = React.useState(wall.recipient_display_name);
   const [title, setTitle] = React.useState(wall.title ?? '');
   const [relationshipNote, setRelationshipNote] = React.useState(
@@ -335,31 +350,88 @@ export function SettingsTab({ wall, onUpdated }: SettingsTabProps) {
             </p>
           </div>
 
-          <Select
-            label="Who can read the notes inside gifts?"
-            value={visibilityMode}
-            onChange={(event) =>
-              setVisibilityMode(event.target.value as VisibilityMode)
-            }
-            options={[
-              {
-                value: 'gifts_only',
-                label: 'Secret gifts — friends see hanging charms, only I read notes',
-              },
-              {
-                value: 'link_can_view',
-                label: 'Open wall — everyone with the link can read notes',
-              },
-              {
-                value: 'recipient_reveal',
-                label: 'Surprise Reveal — stays sealed until reveal date',
-              },
-              {
-                value: 'creator_only',
-                label: 'Creator only — hidden from guests while editing',
-              },
-            ]}
-          />
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-[var(--yw-ink)]">
+              Who can read the notes inside gifts?
+            </legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {(
+                [
+                  {
+                    value: 'gifts_only' as VisibilityMode,
+                    title: 'Secret notes ON (Hide from friends)',
+                    desc: 'Friends see hanging gifts; only you can read the messages inside.',
+                    badge: 'Recommended',
+                    Icon: LockIcon,
+                  },
+                  {
+                    value: 'link_can_view' as VisibilityMode,
+                    title: 'Open wall (Everyone can read)',
+                    desc: 'Anyone with the wall link can open and read all published notes.',
+                    badge: null,
+                    Icon: UnlockIcon,
+                  },
+                  {
+                    value: 'creator_only' as VisibilityMode,
+                    title: 'Hide whole wall (Only me)',
+                    desc: 'Completely hidden from guests until you open it again.',
+                    badge: null,
+                    Icon: EyeOffIcon,
+                  },
+                  {
+                    value: 'recipient_reveal' as VisibilityMode,
+                    title: 'Surprise Reveal (Countdown)',
+                    desc: 'Notes stay sealed with a countdown until your reveal date.',
+                    badge: null,
+                    Icon: ClockIcon,
+                  },
+                ] as const
+              ).map(({ value, title: optTitle, desc, badge, Icon }) => {
+                const selected = visibilityMode === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setVisibilityMode(value)}
+                    className={[
+                      'flex items-start gap-2.5 rounded-[18px] border-2 p-3 text-left transition-all',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--yw-focus-ring)]',
+                      selected
+                        ? 'border-[var(--yw-accent)] bg-[var(--yw-accent-soft)]'
+                        : 'border-[var(--yw-border)] bg-[var(--yw-surface)] hover:border-[var(--yw-border-strong)]',
+                    ].join(' ')}
+                  >
+                    <span
+                      className={[
+                        'mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full',
+                        selected
+                          ? 'bg-[var(--yw-accent)] text-white'
+                          : 'bg-[var(--yw-bg-subtle)] text-[var(--yw-ink-muted)] border border-[var(--yw-border)]',
+                      ].join(' ')}
+                    >
+                      {selected ? <CheckIcon size={13} /> : <Icon size={13} />}
+                    </span>
+                    <span className="min-w-0 flex-1 space-y-0.5">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-semibold text-[var(--yw-ink)] leading-snug">
+                          {optTitle}
+                        </span>
+                        {badge ? (
+                          <Badge variant="scheduled" size="sm" showDefaultIcon={false}>
+                            {badge}
+                          </Badge>
+                        ) : null}
+                      </span>
+                      <span className="block text-[0.7rem] leading-relaxed text-[var(--yw-ink-muted)]">
+                        {desc}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
 
           <Select
             label="Contribution approval"
@@ -480,6 +552,33 @@ export function SettingsTab({ wall, onUpdated }: SettingsTabProps) {
           </div>
         </form>
       </Card>
+
+      {onRequestDeleteWall ? (
+        <Card
+          variant="bordered"
+          padding="md"
+          className="space-y-3 border-[var(--yw-danger)]/45"
+        >
+          <div className="flex items-center gap-2 text-[var(--yw-danger)]">
+            <WarningIcon size={17} />
+            <h3 className="yw-font-display text-lg font-semibold text-[var(--yw-ink)]">
+              Delete this wall
+            </h3>
+          </div>
+          <p className="text-xs leading-relaxed text-[var(--yw-ink-muted)]">
+            Permanently remove this wall, all hanging gift notes, and all uploaded photos from private storage.
+          </p>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            leftIcon={<DeleteIcon size={14} />}
+            onClick={onRequestDeleteWall}
+          >
+            Delete wall permanently
+          </Button>
+        </Card>
+      ) : null}
     </div>
   );
 }
