@@ -49,7 +49,6 @@ export {
   SlidersIcon,
   UserIcon,
   GoogleGlyphIcon,
-  BuyMeACoffeeIcon,
   StoryCardIcon,
   type IconProps,
 } from './Icons';

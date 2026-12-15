@@ -515,55 +515,6 @@ export function GoogleGlyphIcon({
   );
 }
 
-export function BuyMeACoffeeIcon({
-  size = 20,
-  strokeWidth = 1.75,
-  title,
-  className,
-  ...rest
-}: IconProps) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      className={className}
-      role={title ? 'img' : undefined}
-      aria-hidden={title ? undefined : true}
-      focusable="false"
-      {...rest}
-    >
-      {title ? <title>{title}</title> : null}
-      <path
-        d="M7.4 11.4c1.6.9 3.1-.7 4.6-.2 1.4.4 2.8-.8 4.6-.1l-.8 7.5a2 2 0 0 1-2 1.8h-3.6a2 2 0 0 1-2-1.8l-.8-7.2Z"
-        fill="#FFFFFF"
-      />
-      <path
-        d="M6.4 9.5h11.2l-1.1 9.6a2.3 2.3 0 0 1-2.3 2h-4.4a2.3 2.3 0 0 1-2.3-2L6.4 9.5Z"
-        stroke="currentColor"
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M5 7.2a1.4 1.4 0 0 1 1.4-1.4h11.2A1.4 1.4 0 0 1 19 7.2v.9a1.4 1.4 0 0 1-1.4 1.4H6.4A1.4 1.4 0 0 1 5 8.1v-.9Z"
-        stroke="currentColor"
-        strokeWidth={strokeWidth}
-        strokeLinejoin="round"
-      />
-      <path
-        d="M7.5 5.8 8.3 3.9a1.2 1.2 0 0 1 1.1-.7h5.2a1.2 1.2 0 0 1 1.1.7l.8 1.9"
-        stroke="currentColor"
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 export function StoryCardIcon(props: IconProps) {
   return (
     <IconShell {...props}>
