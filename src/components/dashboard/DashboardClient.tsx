@@ -11,6 +11,7 @@ import {
   DeleteIcon,
   EmptyDashboardIllustration,
   GiftIcon,
+  GoogleGlyphIcon,
   RefreshIcon,
   ShareIcon,
   ShieldIcon,
@@ -61,6 +62,7 @@ export function DashboardClient() {
   const [userDisplayName, setUserDisplayName] = useState<string | null>(null);
   const [authProvider, setAuthProvider] = useState<string>("");
   const [isAnonymousGuest, setIsAnonymousGuest] = useState(false);
+  const [googleSigningIn, setGoogleSigningIn] = useState(false);
   const [guestSigningIn, setGuestSigningIn] = useState(false);
   const [guestError, setGuestError] = useState<string | null>(null);
   const [confirmGuestSignOut, setConfirmGuestSignOut] = useState(false);
@@ -203,6 +205,33 @@ export function DashboardClient() {
   useEffect(() => {
     void fetchWalls();
   }, [fetchWalls]);
+
+  async function handleGoogleSignIn() {
+    setGuestError(null);
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setGuestError(
+        "Supabase authentication is not configured in this environment."
+      );
+      return;
+    }
+
+    setGoogleSigningIn(true);
+    try {
+      const redirectTo = `${window.location.origin}/api/auth/callback?next=%2Fdashboard`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+      if (error) {
+        setGuestError(formatSupabaseAuthError(error, "google"));
+        setGoogleSigningIn(false);
+      }
+    } catch (err) {
+      setGuestError(formatSupabaseAuthError(err, "google"));
+      setGoogleSigningIn(false);
+    }
+  }
 
   async function handleContinueAsGuest() {
     setGuestError(null);
@@ -414,27 +443,46 @@ export function DashboardClient() {
             }
             eyebrow="Owner sign-in"
             title={`Sign in to see your ${MEMORY_YEAR} walls`}
-            description="Continue instantly as a Guest, or sign in with Google, Email & Password, or a Magic Link to unwrap secret notes and manage your walls."
+            description="Sign in with Google to unwrap secret notes and manage your walls from any device, or use Email or a temporary Guest session."
             action={
-              <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-2.5 w-full">
+              <div className="flex flex-col items-center justify-center gap-2.5 w-full max-w-xs mx-auto">
                 <Button
                   type="button"
                   variant="gold"
-                  size="md"
-                  leftIcon={<UserIcon size={15} />}
-                  loading={guestSigningIn}
-                  loadingText="Starting guest session..."
-                  onClick={() => void handleContinueAsGuest()}
+                  size="lg"
+                  fullWidth
+                  leftIcon={<GoogleGlyphIcon size={18} />}
+                  loading={googleSigningIn}
+                  loadingText="Opening Google sign-in..."
+                  disabled={guestSigningIn}
+                  onClick={() => void handleGoogleSignIn()}
                 >
-                  Continue as Guest
+                  Continue with Google
                 </Button>
                 <Link
                   href="/auth?next=/dashboard"
-                  className={buttonClasses({ variant: "primary", size: "md" })}
+                  className={buttonClasses({
+                    variant: "glass",
+                    size: "md",
+                    fullWidth: true,
+                  })}
                 >
-                  <span>Sign in with Google or Email</span>
+                  <span>Sign in with Email</span>
                   <ArrowRightIcon size={15} />
                 </Link>
+                <Button
+                  type="button"
+                  variant="glass"
+                  size="sm"
+                  fullWidth
+                  leftIcon={<UserIcon size={14} />}
+                  loading={guestSigningIn}
+                  loadingText="Starting guest session..."
+                  disabled={googleSigningIn}
+                  onClick={() => void handleContinueAsGuest()}
+                >
+                  Continue as Guest (This browser only)
+                </Button>
               </div>
             }
             secondaryAction={

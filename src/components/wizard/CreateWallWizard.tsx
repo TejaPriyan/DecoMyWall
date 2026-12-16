@@ -15,6 +15,7 @@ import {
   CuteTopper,
   DeleteIcon,
   GiftIcon,
+  GoogleGlyphIcon,
   LockIcon,
   SCENE_GIFT_SLOTS,
   ShieldIcon,
@@ -188,6 +189,7 @@ export function CreateWallWizard() {
   const [stepError, setStepError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [googleSigningIn, setGoogleSigningIn] = useState(false);
   const [guestSigningIn, setGuestSigningIn] = useState(false);
   const [createdWalls, setCreatedWalls] = useState<WallSummary[] | null>(null);
   const [origin, setOrigin] = useState("");
@@ -652,6 +654,46 @@ export function CreateWallWizard() {
     }
   }
 
+  async function handleGoogleSignInToSave() {
+    if (!validateStep(0)) {
+      setStep(0);
+      return;
+    }
+    if (!validateStep(3)) {
+      return;
+    }
+
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setAuthStatus("unconfigured");
+      setStepError(
+        "Supabase is not configured on this server yet. No wall was saved."
+      );
+      return;
+    }
+
+    setGoogleSigningIn(true);
+    setStepError(null);
+    try {
+      const nextCreatePath =
+        draft.mode === "gift-set" ? "/create?mode=gift-set" : "/create";
+      const redirectTo = `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(
+        nextCreatePath
+      )}`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+      if (error) {
+        setStepError(formatSupabaseAuthError(error, "google"));
+        setGoogleSigningIn(false);
+      }
+    } catch (err) {
+      setStepError(formatSupabaseAuthError(err, "google"));
+      setGoogleSigningIn(false);
+    }
+  }
+
   async function handleGuestSignInAndSave() {
     if (!validateStep(0)) {
       setStep(0);
@@ -848,7 +890,7 @@ export function CreateWallWizard() {
             {authStatus === "signed_out" && step === 3 ? (
               <Alert
                 variant="info"
-                title="Save instantly as Guest or sign in"
+                title="Sign in with Google to keep your wall safe"
                 action={
                   <Link
                     href={
@@ -858,15 +900,15 @@ export function CreateWallWizard() {
                     }
                     className={buttonClasses({ variant: "glass", size: "sm" })}
                   >
-                    <span>Sign in with Google or Email</span>
+                    <span>Email &amp; Password</span>
                     <ArrowRightIcon size={13} />
                   </Link>
                 }
               >
                 <span className="text-xs">
-                  Continue as Guest in one tap below to save right now, or sign
-                  in with Google, Email &amp; Password, or a Magic Link. Your
-                  unsent draft stays safe in this browser.
+                  Sign in with Google below so you can unwrap secret notes from
+                  any phone or browser. Your draft stays safely saved here while
+                  you sign in.
                 </span>
               </Alert>
             ) : null}
@@ -1686,35 +1728,50 @@ export function CreateWallWizard() {
                     variant="gold"
                     size="lg"
                     fullWidth
-                    leftIcon={<UserIcon size={17} />}
+                    leftIcon={<GoogleGlyphIcon size={18} />}
+                    loading={googleSigningIn}
+                    loadingText="Opening Google sign-in..."
+                    disabled={guestSigningIn || submitting}
+                    onClick={() => void handleGoogleSignInToSave()}
+                  >
+                    {wallCount > 1
+                      ? `Sign in with Google & Save ${wallCount} Walls`
+                      : "Sign in with Google & Save Wall"}
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="glass"
+                    size="md"
+                    fullWidth
+                    leftIcon={<UserIcon size={15} />}
                     loading={guestSigningIn || submitting}
                     loadingText={
                       wallCount > 1
                         ? `Starting guest session & saving ${wallCount} walls...`
                         : "Starting guest session & saving..."
                     }
+                    disabled={googleSigningIn}
                     onClick={() => void handleGuestSignInAndSave()}
                   >
                     {wallCount > 1
                       ? `Continue as Guest & Save ${wallCount} Walls`
-                      : "Continue as Guest & Save Wall"}
+                      : "Continue as Guest (This browser only)"}
                   </Button>
 
-                  <Link
-                    href={
-                      draft.mode === "gift-set"
-                        ? "/auth?next=%2Fcreate%3Fmode%3Dgift-set"
-                        : "/auth?next=/create"
-                    }
-                    className={buttonClasses({
-                      variant: "glass",
-                      size: "md",
-                      fullWidth: true,
-                    })}
-                  >
-                    <span>Or sign in with Google / Email</span>
-                    <ArrowRightIcon size={15} />
-                  </Link>
+                  <div className="pt-1 text-center">
+                    <Link
+                      href={
+                        draft.mode === "gift-set"
+                          ? "/auth?next=%2Fcreate%3Fmode%3Dgift-set"
+                          : "/auth?next=/create"
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#c2d4cd] underline underline-offset-4 hover:text-[#f5f8f4]"
+                    >
+                      <span>Or sign in with Email &amp; Password</span>
+                      <ArrowRightIcon size={12} />
+                    </Link>
+                  </div>
                 </>
               ) : (
                 <Button
