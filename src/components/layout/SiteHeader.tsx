@@ -81,6 +81,7 @@ export function SiteHeader({
 }: SiteHeaderProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [signingOut, setSigningOut] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
   const [mounted, setMounted] = React.useState(false);
   const [authState, setAuthState] = React.useState<HeaderAuthState | null>(null);
@@ -155,21 +156,30 @@ export function SiteHeader({
   }, []);
 
   const handleHeaderSignOut = React.useCallback(async () => {
-    const supabase = createSupabaseBrowserClient();
-    if (supabase) {
-      await supabase.auth.signOut().catch(() => undefined);
-    }
-    setAuthState({
-      signedIn: false,
-      isAnonymous: false,
-      displayName: null,
-      email: null,
-      providerLabel: '',
-    });
-    restoreFocusOnCloseRef.current = false;
-    setMenuOpen(false);
-    if (typeof window !== 'undefined') {
-      window.location.assign('/auth');
+    setSigningOut(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      if (supabase) {
+        await supabase.auth.signOut().catch(() => undefined);
+      }
+      setAuthState({
+        signedIn: false,
+        isAnonymous: false,
+        displayName: null,
+        email: null,
+        providerLabel: '',
+      });
+      restoreFocusOnCloseRef.current = false;
+      setMenuOpen(false);
+      if (typeof window !== 'undefined') {
+        const currentPath = window.location.pathname;
+        const nextTarget = currentPath.startsWith('/w/')
+          ? `/auth?next=${encodeURIComponent(currentPath)}`
+          : '/auth';
+        window.location.assign(nextTarget);
+      }
+    } finally {
+      setSigningOut(false);
     }
   }, []);
 
@@ -344,15 +354,14 @@ export function SiteHeader({
                       ) : null}
                     </div>
                   </div>
-                  {!authState.isAnonymous ? (
-                    <button
-                      type="button"
-                      onClick={() => void handleHeaderSignOut()}
-                      className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#f5f8f4] hover:bg-white/20 transition-colors"
-                    >
-                      Sign out
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    disabled={signingOut}
+                    onClick={() => void handleHeaderSignOut()}
+                    className="shrink-0 rounded-full border border-[#e5898d]/45 bg-[#c74449]/25 px-3 py-1.5 text-[11px] font-semibold text-[#ffd7d9] hover:bg-[#c74449]/40 disabled:opacity-60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
+                  >
+                    {signingOut ? 'Signing out...' : 'Sign out'}
+                  </button>
                 </div>
               ) : null}
 
@@ -450,6 +459,24 @@ export function SiteHeader({
                   </span>
                   <ChevronRightIcon size={15} className="text-[#c2d4cd]" />
                 </Link>
+
+                {authState?.signedIn ? (
+                  <button
+                    type="button"
+                    disabled={signingOut}
+                    onClick={() => void handleHeaderSignOut()}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 text-sm yw-font-display font-semibold text-[#f5a3a7] hover:bg-[#c74449]/20 disabled:opacity-60 transition-colors text-left"
+                  >
+                    <span>
+                      {signingOut
+                        ? 'Signing out...'
+                        : authState.isAnonymous
+                          ? 'Sign out (End guest session)'
+                          : 'Sign out'}
+                    </span>
+                    <ChevronRightIcon size={15} className="text-[#f5a3a7]/80" />
+                  </button>
+                ) : null}
               </nav>
 
               <div className="mt-4 pt-3.5 border-t border-white/10 flex items-center justify-between gap-2">
