@@ -271,12 +271,20 @@ export function GiftUnwrapModal({
             ) : null}
 
             {!isSample ? (
-              <Link
-                href={`/auth?next=${encodeURIComponent(`/w/${slug}`)}`}
-                className="text-xs font-semibold text-[#d2b579] underline underline-offset-4 hover:text-[#f5f8f4] pt-1"
-              >
-                Are you {recipientName}? Sign in to unwrap
-              </Link>
+              <div className="flex flex-col items-center gap-1.5 pt-1">
+                <Link
+                  href={`/auth?next=${encodeURIComponent(`/w/${slug}`)}`}
+                  className="text-xs font-semibold text-[#d2b579] underline underline-offset-4 hover:text-[#f5f8f4]"
+                >
+                  Are you {recipientName}? Sign in to unwrap
+                </Link>
+                <Link
+                  href={`/help?issue=recover_wall&wall=${encodeURIComponent(slug)}`}
+                  className="text-[11px] font-medium text-[#c2d4cd] underline underline-offset-4 hover:text-[#f5f8f4]"
+                >
+                  Lost Guest access or stuck? Recover wall
+                </Link>
+              </div>
             ) : (
               <p className="text-xs text-[#c2d4cd]">
                 Switch to &ldquo;Owner View&rdquo; at the top of the sample wall to unwrap every letter!

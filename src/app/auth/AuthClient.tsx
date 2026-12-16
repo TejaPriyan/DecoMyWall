@@ -1416,6 +1416,19 @@ export function AuthClient() {
           </div>
         </div>
       )}
+
+      <div className="rounded-[22px] border border-white/12 bg-[#0b2522]/80 px-4 py-3 text-center space-y-1">
+        <p className="text-xs text-[#c2d4cd]">
+          Created a wall as Guest earlier and lost access, or stuck signing in?
+        </p>
+        <Link
+          href="/help?issue=recover_wall"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#e4ca90] underline underline-offset-4 hover:text-[#f5f8f4]"
+        >
+          <span>Recover your wall or contact support</span>
+          <ArrowRightIcon size={12} />
+        </Link>
+      </div>
     </div>
   );
 }

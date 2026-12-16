@@ -515,6 +515,14 @@ export function DashboardClient() {
                   <span>Deco my first wall</span>
                 </Link>
               }
+              secondaryAction={
+                <Link
+                  href="/help?issue=recover_wall"
+                  className="text-xs font-semibold text-[#e4ca90] underline underline-offset-4 hover:text-[#f5f8f4]"
+                >
+                  Missing a wall you made as Guest? Recover it here
+                </Link>
+              }
             />
           ) : (
             <div className="space-y-3">

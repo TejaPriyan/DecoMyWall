@@ -9,6 +9,7 @@ import {
   ChevronRightIcon,
   CloseIcon,
   GiftIcon,
+  InfoIcon,
   LogoMark,
   MenuIcon,
   ShieldIcon,
@@ -431,6 +432,24 @@ export function SiteHeader({
                   <span className="inline-flex items-center gap-2.5">
                     <ShieldIcon size={16} className="text-[#79d8ba]" />
                     <span>Privacy</span>
+                  </span>
+                  <ChevronRightIcon size={15} className="text-[#c2d4cd]" />
+                </Link>
+
+                <Link
+                  href="/help"
+                  onClick={closeForNavigation}
+                  aria-current={isActivePath('/help') ? 'page' : undefined}
+                  className={[
+                    'flex items-center justify-between gap-3 px-4 py-3 text-sm yw-font-display font-medium transition-colors',
+                    isActivePath('/help')
+                      ? 'bg-white/12 text-[#e4ca90]'
+                      : 'text-[#f5f8f4] hover:bg-white/10',
+                  ].join(' ')}
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <InfoIcon size={16} className="text-[#e4ca90]" />
+                    <span>Help &amp; Recover Wall</span>
                   </span>
                   <ChevronRightIcon size={15} className="text-[#c2d4cd]" />
                 </Link>

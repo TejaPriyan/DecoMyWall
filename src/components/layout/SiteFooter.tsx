@@ -42,6 +42,15 @@ export function SiteFooter({ className = '' }: SiteFooterProps) {
             /
           </span>
           <Link
+            href="/help"
+            className="font-medium text-[#68545E] hover:text-[#33252C] underline-offset-4 hover:underline transition-colors"
+          >
+            Help
+          </Link>
+          <span aria-hidden="true" className="text-[#CEB8A5]">
+            /
+          </span>
+          <Link
             href="/sample"
             className="font-medium text-[#68545E] hover:text-[#33252C] underline-offset-4 hover:underline transition-colors"
           >
