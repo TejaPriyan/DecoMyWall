@@ -18,6 +18,22 @@ const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
 const SCHEME_PREFIX_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 const MAX_DISPLAY_NAME_LENGTH = 80;
 
+const IN_APP_BROWSER_RE =
+  /Instagram|FBAN|FBAV|FB_IAB|WhatsApp|Snapchat|Line\/|MicroMessenger|BytedanceWebview|musical_ly/i;
+
+/**
+ * Detects mobile social in-app WebViews (Instagram, Facebook, WhatsApp, TikTok, etc.)
+ * where Google OAuth cookies/state frequently expire or are blocked by Google WebView policies.
+ */
+export function isInAppBrowserUserAgent(
+  userAgent: string | null | undefined
+): boolean {
+  if (typeof userAgent !== "string" || !userAgent.trim()) {
+    return false;
+  }
+  return IN_APP_BROWSER_RE.test(userAgent);
+}
+
 /**
  * Validates that a redirect target is a relative app path starting with `/`.
  * Preserves query strings and fragments while rejecting open redirects, backslashes,
@@ -174,7 +190,14 @@ export function formatSupabaseAuthError(
     lowerMsg.includes("rate limit") ||
     status === 429
   ) {
-    return "Too many sign-in attempts or emails sent recently. Please wait a minute and try again, or use Google or Guest mode.";
+    return "Too many email sign-in requests recently. Use Continue with Google for instant sign-in, or wait a few minutes and try email again.";
+  }
+
+  if (
+    lowerMsg.includes("oauth state") ||
+    lowerMsg.includes("state not found")
+  ) {
+    return "Your Google sign-in session expired (this often happens inside Instagram or WhatsApp's built-in browser). Open this page in Chrome or Safari and tap Continue with Google.";
   }
 
   if (
@@ -222,7 +245,7 @@ export function formatSupabaseAuthError(
     code === "identity_already_exists" ||
     lowerMsg.includes("already linked")
   ) {
-    return "This sign-in method is already linked to an account.";
+    return "This Google account is already linked to an existing Deco My Wall account. Use 'Sign in with existing Google account' below to open your walls.";
   }
 
   if (

@@ -7,6 +7,7 @@ import {
   formatSupabaseAuthError,
   getAuthProviderLabel,
   getShortUserName,
+  isInAppBrowserUserAgent,
   resolveSafeNextPath,
 } from "@/lib/supabase/auth-helpers";
 
@@ -169,6 +170,11 @@ describe("Auth Helpers, Provider Flags, and Multi-Method Auth Contracts", () => 
         expectedSubstring: /already linked/i,
       },
       {
+        input: { message: "OAuth state not found or expired" },
+        flow: "google",
+        expectedSubstring: /Chrome or Safari/i,
+      },
+      {
         input: { code: "manual_linking_disabled" },
         flow: "upgrade_google",
         expectedSubstring: /Manual Linking/i,
@@ -286,9 +292,22 @@ describe("Auth Helpers, Provider Flags, and Multi-Method Auth Contracts", () => 
       "signInWithOtp",
       "updateUser",
       "linkIdentity",
+      "handleSwitchToExistingGoogle",
+      "handleSwitchToExistingEmail",
+      "isInAppBrowserUserAgent",
     ]) {
       expect(authClientSrc, `AuthClient missing ${method}`).toContain(method);
     }
+
+    expect(isInAppBrowserUserAgent("Mozilla/5.0 Instagram 345.0 Android")).toBe(true);
+    expect(isInAppBrowserUserAgent("Mozilla/5.0 [FBAN/FBIOS;FBAV/440.0]")).toBe(true);
+    expect(isInAppBrowserUserAgent("WhatsApp/2.24.10")).toBe(true);
+    expect(
+      isInAppBrowserUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+      )
+    ).toBe(false);
+    expect(isInAppBrowserUserAgent(null)).toBe(false);
 
     const wizardSrc = fs.readFileSync(
       path.join(ROOT, "src", "components", "wizard", "CreateWallWizard.tsx"),

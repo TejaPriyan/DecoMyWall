@@ -18,7 +18,7 @@ import {
   SparkIcon,
   UserIcon,
 } from "@/components/artwork";
-import { Alert, Button, Input, Tabs, buttonClasses } from "@/components/ui";
+import { Alert, Badge, Button, Input, Tabs, buttonClasses } from "@/components/ui";
 import type { TabItem } from "@/components/ui";
 import { BRAND_MOTTO, BRAND_NAME, MEMORY_YEAR } from "@/config/brand";
 import {
@@ -26,6 +26,7 @@ import {
   fetchPublicAuthProviderFlags,
   formatSupabaseAuthError,
   getAuthProviderLabel,
+  isInAppBrowserUserAgent,
   resolveSafeNextPath,
   type PublicAuthProviderFlags,
 } from "@/lib/supabase/auth-helpers";
@@ -99,6 +100,13 @@ export function AuthClient() {
 
   // Guest account upgrade state
   const [upgradeGoogleLoading, setUpgradeGoogleLoading] = useState(false);
+  const [switchGoogleLoading, setSwitchGoogleLoading] = useState(false);
+  const [guestWallCount, setGuestWallCount] = useState<number | null>(null);
+  const [isInAppBrowser, setIsInAppBrowser] = useState(false);
+  const [suggestSwitchGoogle, setSuggestSwitchGoogle] = useState(false);
+  const [suggestSwitchEmail, setSuggestSwitchEmail] = useState<string | null>(
+    null
+  );
   const [upgradeEmail, setUpgradeEmail] = useState("");
   const [upgradePassword, setUpgradePassword] = useState("");
   const [upgradeConfirmPassword, setUpgradeConfirmPassword] = useState("");
@@ -113,6 +121,10 @@ export function AuthClient() {
   useEffect(() => {
     let active = true;
     const supabase = createSupabaseBrowserClient();
+
+    if (typeof navigator !== "undefined") {
+      setIsInAppBrowser(isInAppBrowserUserAgent(navigator.userAgent));
+    }
 
     const applySessionUser = (
       user:
@@ -204,6 +216,26 @@ export function AuthClient() {
     };
   }, [nextPath, router]);
 
+  useEffect(() => {
+    if (!currentUser?.isAnonymous) {
+      setGuestWallCount(null);
+      return;
+    }
+    let active = true;
+    fetch("/api/walls", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { walls?: unknown[] } | null) => {
+        if (!active) return;
+        setGuestWallCount(Array.isArray(body?.walls) ? body.walls.length : null);
+      })
+      .catch(() => {
+        if (active) setGuestWallCount(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.id, currentUser?.isAnonymous]);
+
   const supabaseClient = useMemo(() => createSupabaseBrowserClient(), []);
   const isUnconfigured =
     !supabaseClient ||
@@ -214,6 +246,7 @@ export function AuthClient() {
     googleLoading ||
     emailLoading ||
     upgradeGoogleLoading ||
+    switchGoogleLoading ||
     upgradeEmailLoading;
 
   async function handleGuestSignIn() {
@@ -432,6 +465,8 @@ export function AuthClient() {
   async function handleLinkGoogle() {
     setErrorMessage(null);
     setStatusMessage(null);
+    setSuggestSwitchGoogle(false);
+    setSuggestSwitchEmail(null);
 
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
@@ -452,6 +487,11 @@ export function AuthClient() {
       });
 
       if (error) {
+        const msg = String(error.message ?? "").toLowerCase();
+        const code = String(error.code ?? "").toLowerCase();
+        if (code === "identity_already_exists" || msg.includes("already linked")) {
+          setSuggestSwitchGoogle(true);
+        }
         setErrorMessage(formatSupabaseAuthError(error, "upgrade_google"));
         setUpgradeGoogleLoading(false);
       }
@@ -459,6 +499,66 @@ export function AuthClient() {
       setErrorMessage(formatSupabaseAuthError(err, "upgrade_google"));
       setUpgradeGoogleLoading(false);
     }
+  }
+
+  /**
+   * Signs out an accidental/temporary Guest session and immediately starts standard
+   * Google OAuth sign-in so returning owners can unlock their existing walls in 1 tap
+   * without hitting `422: Identity is already linked to another user`.
+   */
+  async function handleSwitchToExistingGoogle() {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setSuggestSwitchGoogle(false);
+    setSuggestSwitchEmail(null);
+
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setErrorMessage(
+        "Supabase authentication is not configured in this environment."
+      );
+      return;
+    }
+
+    setSwitchGoogleLoading(true);
+    try {
+      await supabase.auth.signOut().catch(() => undefined);
+      const redirectTo = `${window.location.origin}/api/auth/callback?next=${encodeURIComponent(
+        nextPath
+      )}`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+      if (error) {
+        setErrorMessage(formatSupabaseAuthError(error, "google"));
+        setSwitchGoogleLoading(false);
+      }
+    } catch (err) {
+      setErrorMessage(formatSupabaseAuthError(err, "google"));
+      setSwitchGoogleLoading(false);
+    }
+  }
+
+  async function handleSwitchToExistingEmail(prefillEmail?: string) {
+    const supabase = createSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => undefined);
+    }
+    if (prefillEmail) {
+      setEmail(prefillEmail);
+    }
+    setCurrentUser(null);
+    setConfirmGuestSignOut(false);
+    setSuggestSwitchGoogle(false);
+    setSuggestSwitchEmail(null);
+    setActiveEmailTab("password");
+    setPasswordMode("signin");
+    setErrorMessage(null);
+    setStatusMessage(
+      "Signed out of the temporary guest session. Sign in to your existing account below."
+    );
+    router.refresh();
   }
 
   async function handleUpgradeWithEmail(
@@ -510,6 +610,16 @@ export function AuthClient() {
       );
 
       if (error) {
+        const msg = String(error.message ?? "").toLowerCase();
+        const code = String(error.code ?? "").toLowerCase();
+        if (
+          code === "user_already_exists" ||
+          code === "email_exists" ||
+          msg.includes("already registered") ||
+          msg.includes("already been registered")
+        ) {
+          setSuggestSwitchEmail(trimmedEmail);
+        }
         setErrorMessage(formatSupabaseAuthError(error, "upgrade_email"));
         return;
       }
@@ -845,9 +955,50 @@ export function AuthClient() {
         </Alert>
       ) : null}
 
+      {isInAppBrowser ? (
+        <Alert
+          variant="warning"
+          title="Opened inside Instagram or WhatsApp?"
+        >
+          <p className="text-xs leading-relaxed">
+            Google sign-in works best in Chrome or Safari. If sign-in loops or
+            shows an error, tap the menu (&hellip;) and choose{" "}
+            <strong className="font-semibold">Open in browser</strong>.
+          </p>
+        </Alert>
+      ) : null}
+
       {errorMessage ? (
         <Alert variant="error" title="Sign-in notice">
-          {errorMessage}
+          <p>{errorMessage}</p>
+          {suggestSwitchGoogle ? (
+            <div className="mt-2.5">
+              <Button
+                type="button"
+                variant="gold"
+                size="sm"
+                leftIcon={<GoogleGlyphIcon size={15} />}
+                loading={switchGoogleLoading}
+                loadingText="Opening Google..."
+                onClick={() => void handleSwitchToExistingGoogle()}
+              >
+                Sign in with that existing Google account
+              </Button>
+            </div>
+          ) : null}
+          {suggestSwitchEmail ? (
+            <div className="mt-2.5">
+              <Button
+                type="button"
+                variant="gold"
+                size="sm"
+                leftIcon={<EnvelopeIcon size={14} />}
+                onClick={() => void handleSwitchToExistingEmail(suggestSwitchEmail)}
+              >
+                Sign in to {suggestSwitchEmail} instead
+              </Button>
+            </div>
+          ) : null}
         </Alert>
       ) : null}
 
@@ -900,8 +1051,54 @@ export function AuthClient() {
           </div>
         </div>
       ) : currentUser && currentUser.isAnonymous ? (
-        /* Case B: Anonymous Guest session active — offer permanent linking */
+        /* Case B: Anonymous Guest session active — let returning owners switch in 1 tap OR upgrade guest walls */
         <div className="space-y-4">
+          {/* Returning owner escape hatch — prevents 422 errors when accidentally in an empty Guest session */}
+          <div className="rounded-[26px] border border-[#e4ca90]/55 bg-[#102e2a]/95 p-5 space-y-3 shadow-[0_16px_34px_-14px_rgba(0,0,0,0.55)]">
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] yw-font-display text-[#e4ca90]">
+                {guestWallCount === 0
+                  ? "Empty guest session detected"
+                  : "Already made a wall earlier?"}
+              </p>
+              <h2 className="yw-font-display text-base sm:text-lg font-semibold text-[#f5f8f4]">
+                Sign in to your existing account to unwrap notes
+              </h2>
+              <p className="text-xs leading-relaxed text-[#c2d4cd]">
+                {guestWallCount === 0
+                  ? "This browser is currently in a blank Guest session with 0 walls. Sign in with your existing Google or Email account below to open your real wall."
+                  : "Trying to open a wall you created with Google or Email earlier? Switch accounts directly below without getting an 'already linked' error."}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Button
+                type="button"
+                variant="gold"
+                size="lg"
+                fullWidth
+                leftIcon={<GoogleGlyphIcon size={18} />}
+                loading={switchGoogleLoading}
+                loadingText="Opening Google sign-in..."
+                disabled={isUnconfigured || anyActionBusy}
+                onClick={() => void handleSwitchToExistingGoogle()}
+              >
+                Sign in with existing Google account
+              </Button>
+              <Button
+                type="button"
+                variant="glass"
+                size="sm"
+                fullWidth
+                leftIcon={<EnvelopeIcon size={14} />}
+                disabled={isUnconfigured || anyActionBusy}
+                onClick={() => void handleSwitchToExistingEmail()}
+              >
+                Sign in with existing Email &amp; Password
+              </Button>
+            </div>
+          </div>
+
           <div className="rounded-[26px] border border-[#d2b579]/35 bg-[#102e2a]/92 p-5 space-y-4 shadow-[0_16px_34px_-14px_rgba(0,0,0,0.55)]">
             <div className="flex items-start gap-3">
               <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d2b579]/20 text-[#e4ca90] border border-[#d2b579]/35">
@@ -909,12 +1106,14 @@ export function AuthClient() {
               </span>
               <div className="space-y-1">
                 <h2 className="yw-font-display text-lg font-semibold text-[#f5f8f4]">
-                  Guest session active — save your walls permanently
+                  {guestWallCount && guestWallCount > 0
+                    ? `Save your ${guestWallCount} guest ${guestWallCount === 1 ? "wall" : "walls"} permanently`
+                    : "Or link a brand-new account to this guest session"}
                 </h2>
                 <p className="text-xs leading-relaxed text-[#c2d4cd]">
-                  Your guest walls work in this browser session right now. Link
-                  Google or add an email &amp; password so you can unwrap secret
-                  notes and manage them from any device.
+                  Only use the buttons below if you created walls in this Guest
+                  session and want to attach a brand-new Google or Email login to
+                  keep them forever.
                 </p>
               </div>
             </div>
@@ -1117,42 +1316,21 @@ export function AuthClient() {
             </p>
           ) : null}
 
-          {/* Card 1: Quick 1-Tap Sign-In */}
-          <div className="rounded-[26px] border border-white/15 bg-[#102e2a]/92 p-5 space-y-3 shadow-[0_16px_34px_-14px_rgba(0,0,0,0.55)]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] yw-font-display text-[#e4ca90]">
-              Quick 1-tap start
-            </p>
-
-            <div className="space-y-1.5">
-              <Button
-                type="button"
-                variant="gold"
-                size="lg"
-                fullWidth
-                leftIcon={<UserIcon size={17} />}
-                loading={guestLoading}
-                loadingText="Starting guest session..."
-                disabled={isUnconfigured || anyActionBusy}
-                onClick={() => void handleGuestSignIn()}
-              >
-                Continue as Guest (Instant)
-              </Button>
-              {providerFlags?.anonymousEnabled === false ? (
-                <p className="text-[11px] text-[#f2c978] px-1">
-                  Needs &lsquo;Allow anonymous sign-ins&rsquo; enabled in
-                  Supabase Auth Settings.
-                </p>
-              ) : (
-                <p className="text-[11px] text-[#c2d4cd] px-1">
-                  No email needed to start — you can link Google or Email later.
-                </p>
-              )}
+          {/* Card 1: Quick 1-Tap Sign-In (Google first so owners never lose access across browsers/apps) */}
+          <div className="rounded-[26px] border border-white/15 bg-[#102e2a]/92 p-5 space-y-3.5 shadow-[0_16px_34px_-14px_rgba(0,0,0,0.55)]">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] yw-font-display text-[#e4ca90]">
+                Quick 1-tap sign-in
+              </p>
+              <Badge variant="scheduled" size="sm" showDefaultIcon={false}>
+                Recommended
+              </Badge>
             </div>
 
             <div className="space-y-1.5">
               <Button
                 type="button"
-                variant="glass"
+                variant="gold"
                 size="lg"
                 fullWidth
                 leftIcon={<GoogleGlyphIcon size={18} />}
@@ -1167,7 +1345,39 @@ export function AuthClient() {
                 <p className="text-[11px] text-[#f2c978] px-1">
                   Needs Google provider enabled in Supabase Auth -&gt; Providers.
                 </p>
-              ) : null}
+              ) : (
+                <p className="text-[11px] text-[#c2d4cd] px-1">
+                  Best choice — unwrap your secret notes from any phone, Chrome,
+                  or Safari without losing your wall.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1.5 border-t border-white/10 pt-3">
+              <Button
+                type="button"
+                variant="glass"
+                size="md"
+                fullWidth
+                leftIcon={<UserIcon size={16} />}
+                loading={guestLoading}
+                loadingText="Starting guest session..."
+                disabled={isUnconfigured || anyActionBusy}
+                onClick={() => void handleGuestSignIn()}
+              >
+                Continue as Guest (This browser only)
+              </Button>
+              {providerFlags?.anonymousEnabled === false ? (
+                <p className="text-[11px] text-[#f2c978] px-1">
+                  Needs &lsquo;Allow anonymous sign-ins&rsquo; enabled in
+                  Supabase Auth Settings.
+                </p>
+              ) : (
+                <p className="text-[11px] text-[#c2d4cd] px-1">
+                  No email needed, but stays locked to this single browser only
+                  until you link Google or Email.
+                </p>
+              )}
             </div>
           </div>
 
