@@ -180,3 +180,157 @@ export const createSupportRequestSchema = z
   });
 
 export type ValidatedSupportRequest = z.infer<typeof createSupportRequestSchema>;
+
+export const SUPPORT_STATUS_VALUES = [
+  "open",
+  "in_progress",
+  "resolved",
+  "closed",
+] as const;
+
+export type SupportStatus = (typeof SUPPORT_STATUS_VALUES)[number];
+
+export interface SupportTicketRow {
+  id: string;
+  issue_type: SupportIssueType;
+  wall_slug: string | null;
+  wall_url: string | null;
+  contact_email: string;
+  message: string;
+  requester_user_id: string | null;
+  status: SupportStatus;
+  resolution_note: string | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+  user_dismissed_at: string | null;
+}
+
+export interface SupportTicketDTO {
+  id: string;
+  shortRef: string;
+  issueType: SupportIssueType;
+  issueLabel: string;
+  wallSlug: string | null;
+  wallUrl: string | null;
+  status: SupportStatus;
+  resolutionNote: string | null;
+  defaultStatusMessage: string;
+  messagePreview: string;
+  createdAt: string;
+  updatedAt: string;
+  resolvedAt: string | null;
+  dismissed: boolean;
+}
+
+export interface SupportAuthIdentity {
+  id: string;
+  email?: string | null;
+  is_anonymous?: boolean;
+  email_confirmed_at?: string | null;
+  confirmed_at?: string | null;
+  app_metadata?: Record<string, unknown>;
+}
+
+export function formatSupportShortRef(id: string): string {
+  return id.replace(/-/g, "").slice(0, 8).toUpperCase();
+}
+
+export function hasVerifiedEmailAccess(user: SupportAuthIdentity | null | undefined): boolean {
+  if (!user || user.is_anonymous) {
+    return false;
+  }
+  const normalizedEmail = user.email?.trim().toLowerCase();
+  if (!normalizedEmail) {
+    return false;
+  }
+  const provider = String(user.app_metadata?.provider ?? "").toLowerCase();
+  const providers = Array.isArray(user.app_metadata?.providers)
+    ? user.app_metadata.providers.map((p) => String(p).toLowerCase())
+    : [];
+
+  return Boolean(
+    user.email_confirmed_at ||
+      user.confirmed_at ||
+      provider === "google" ||
+      providers.includes("google")
+  );
+}
+
+export function canUserAccessSupportTicket(
+  user: SupportAuthIdentity | null | undefined,
+  ticket: Pick<SupportTicketRow, "requester_user_id" | "contact_email">
+): boolean {
+  if (!user) {
+    return false;
+  }
+  if (ticket.requester_user_id && ticket.requester_user_id === user.id) {
+    return true;
+  }
+  if (hasVerifiedEmailAccess(user) && user.email) {
+    return (
+      ticket.contact_email.trim().toLowerCase() ===
+      user.email.trim().toLowerCase()
+    );
+  }
+  return false;
+}
+
+export function getDefaultSupportStatusMessage(
+  issueType: SupportIssueType,
+  status: SupportStatus,
+  wallSlug: string | null
+): string {
+  if (status === "resolved") {
+    if (issueType === "recover_wall" || (issueType === "signin_issue" && wallSlug)) {
+      return "Good news! Your wall has been linked to your account. Open your wall and tap any gift to unwrap your notes.";
+    }
+    if (issueType === "signin_issue") {
+      return "Your sign-in issue has been resolved. Try signing in with Google or Email now.";
+    }
+    if (issueType === "bug_report") {
+      return "Thanks for reporting this! The issue you flagged has been fixed.";
+    }
+    return "Thank you! Your support request has been reviewed and resolved.";
+  }
+  if (status === "in_progress") {
+    return "We are currently reviewing your request and working on it.";
+  }
+  if (status === "closed") {
+    return "This request has been closed.";
+  }
+  return "Your request was received and is waiting in our support queue.";
+}
+
+export function getSupportIssueLabel(issueType: SupportIssueType): string {
+  const found = SUPPORT_ISSUE_OPTIONS.find((item) => item.value === issueType);
+  return found?.label ?? "Support Request";
+}
+
+export function toSupportTicketDTO(row: SupportTicketRow): SupportTicketDTO {
+  const cleanedPreview =
+    row.message.length > 110 ? `${row.message.slice(0, 107).trimEnd()}...` : row.message;
+  const resolvedWallSlug = row.wall_slug;
+  const resolvedWallUrl = resolvedWallSlug ? `/w/${resolvedWallSlug}` : row.wall_url;
+
+  return {
+    id: row.id,
+    shortRef: formatSupportShortRef(row.id),
+    issueType: row.issue_type,
+    issueLabel: getSupportIssueLabel(row.issue_type),
+    wallSlug: resolvedWallSlug,
+    wallUrl: resolvedWallUrl,
+    status: row.status,
+    resolutionNote: row.resolution_note,
+    defaultStatusMessage: getDefaultSupportStatusMessage(
+      row.issue_type,
+      row.status,
+      resolvedWallSlug
+    ),
+    messagePreview: cleanedPreview,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    resolvedAt: row.resolved_at,
+    dismissed: Boolean(row.user_dismissed_at),
+  };
+}

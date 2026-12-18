@@ -18,6 +18,7 @@ import {
   WarningIcon,
 } from "@/components/artwork";
 import { Alert, Button, Input, Textarea, buttonClasses } from "@/components/ui";
+import { SupportNotificationsBanner } from "@/components/support/SupportNotificationsBanner";
 import { BRAND_MOTTO, MEMORY_YEAR } from "@/config/brand";
 import {
   isSupportIssueType,
@@ -68,6 +69,7 @@ export function HelpClient() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [notificationRefreshKey, setNotificationRefreshKey] = useState(0);
   const [submittedTicket, setSubmittedTicket] =
     useState<SubmittedTicket | null>(null);
 
@@ -188,6 +190,7 @@ export function HelpClient() {
         issueType,
         email: trimmedEmail,
       });
+      setNotificationRefreshKey((prev) => prev + 1);
       setMessage("");
     } catch {
       setErrorMessage(
@@ -221,6 +224,12 @@ export function HelpClient() {
           request directly to the site team.
         </p>
       </div>
+
+      <SupportNotificationsBanner
+        context="help"
+        showAllStatuses
+        refreshKey={notificationRefreshKey}
+      />
 
       {/* Quick self-fix accordion */}
       <section

@@ -2,10 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  canUserAccessSupportTicket,
   createSupportRequestSchema,
   DEFAULT_RECOVER_WALL_MESSAGE,
   extractWallSlugFromInput,
+  getDefaultSupportStatusMessage,
+  hasVerifiedEmailAccess,
   SUPPORT_ISSUE_OPTIONS,
+  toSupportTicketDTO,
+  type SupportTicketRow,
 } from "@/lib/support/support-request";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -150,10 +155,123 @@ describe("Support, Complaint Box, and Guest-Wall Recovery", () => {
       "src/app/help/page.tsx",
       "src/app/help/HelpClient.tsx",
       "src/app/api/support/route.ts",
+      "src/app/api/support/[ticketId]/route.ts",
+      "src/components/support/SupportNotificationsBanner.tsx",
     ]) {
       const content = fs.readFileSync(path.join(ROOT, helpFile), "utf8");
       expect(content.toLowerCase()).not.toContain("teja");
       expect(content.toLowerCase()).not.toContain("buymeacoffee");
     }
+
+    for (const consumerFile of [
+      "src/components/dashboard/DashboardClient.tsx",
+      "src/app/help/HelpClient.tsx",
+      "src/components/wall/WallExperience.tsx",
+    ]) {
+      const content = fs.readFileSync(path.join(ROOT, consumerFile), "utf8");
+      expect(content).toContain("SupportNotificationsBanner");
+    }
+  });
+
+  it("enforces verified-email and requester ownership checks for in-app notifications", () => {
+    const sampleTicket = {
+      requester_user_id: "user-guest-111",
+      contact_email: "alice@gmail.com",
+    };
+
+    // Creator (even Guest) can access their own ticket via requester_user_id
+    expect(
+      canUserAccessSupportTicket(
+        { id: "user-guest-111", is_anonymous: true },
+        sampleTicket
+      )
+    ).toBe(true);
+
+    // Unrelated user cannot access it
+    expect(
+      canUserAccessSupportTicket(
+        { id: "user-other-222", is_anonymous: false, email: "other@gmail.com", email_confirmed_at: "2026-12-18T00:00:00Z" },
+        sampleTicket
+      )
+    ).toBe(false);
+
+    // Unverified account claiming alice@gmail.com MUST NOT access the ticket
+    expect(
+      hasVerifiedEmailAccess({
+        id: "user-unverified-333",
+        is_anonymous: false,
+        email: "alice@gmail.com",
+        email_confirmed_at: null,
+        confirmed_at: null,
+      })
+    ).toBe(false);
+    expect(
+      canUserAccessSupportTicket(
+        {
+          id: "user-unverified-333",
+          is_anonymous: false,
+          email: "alice@gmail.com",
+          email_confirmed_at: null,
+        },
+        sampleTicket
+      )
+    ).toBe(false);
+
+    // Google OAuth or confirmed email user DOES access their recovered wall ticket
+    expect(
+      canUserAccessSupportTicket(
+        {
+          id: "user-google-444",
+          is_anonymous: false,
+          email: "Alice@gmail.com",
+          app_metadata: { provider: "google" },
+        },
+        sampleTicket
+      )
+    ).toBe(true);
+  });
+
+  it("maps support rows to safe notification DTOs and validates 0006_support_notifications.sql", () => {
+    const row: SupportTicketRow = {
+      id: "094202d5-bb8a-4434-af2a-6cac5875f042",
+      issue_type: "signin_issue",
+      wall_slug: "SQpV4fHgVLW76L4eFeULXUcbcwrojb_-",
+      wall_url: "https://decomywall.mylittlepet.in/w/SQpV4fHgVLW76L4eFeULXUcbcwrojb_-",
+      contact_email: "alice@gmail.com",
+      message: "I am not able to see my friends wishes for me on my wall.",
+      requester_user_id: "75f119fd-f725-4455-ab08-a83eb0777e1d",
+      status: "resolved",
+      resolution_note: "Your wall Jack has been linked to your Google account.",
+      created_at: "2026-12-17T17:26:15.000Z",
+      updated_at: "2026-12-18T06:55:00.000Z",
+      resolved_at: "2026-12-18T06:55:00.000Z",
+      user_dismissed_at: null,
+    };
+
+    const dto = toSupportTicketDTO(row);
+    expect(dto.shortRef).toBe("094202D5");
+    expect(dto.wallSlug).toBe("SQpV4fHgVLW76L4eFeULXUcbcwrojb_-");
+    expect(dto.wallUrl).toBe("/w/SQpV4fHgVLW76L4eFeULXUcbcwrojb_-");
+    expect(dto.dismissed).toBe(false);
+    expect(dto.resolutionNote).toBe(
+      "Your wall Jack has been linked to your Google account."
+    );
+    expect(
+      getDefaultSupportStatusMessage("recover_wall", "resolved", "Abc123456")
+    ).toContain("linked");
+
+    const migrationV6 = path.join(
+      ROOT,
+      "supabase",
+      "migrations",
+      "0006_support_notifications.sql"
+    );
+    expect(fs.existsSync(migrationV6)).toBe(true);
+    const sqlV6 = fs.readFileSync(migrationV6, "utf8");
+    expect(sqlV6).toMatch(/resolution_note/i);
+    expect(sqlV6).toMatch(/resolved_at/i);
+    expect(sqlV6).toMatch(/user_dismissed_at/i);
+    expect(sqlV6).toMatch(/trg_support_requests_resolved_at/i);
+    expect(sqlV6).not.toMatch(/create\s+policy/i);
   });
 });

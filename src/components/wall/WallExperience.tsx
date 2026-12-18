@@ -64,6 +64,7 @@ import { SurpriseRevealBanner } from './SurpriseRevealBanner';
 import { TinyPlansPanel } from './TinyPlansPanel';
 import { WallFilterBar } from './WallFilterBar';
 import { WallPhotoStoryModal } from './WallPhotoStoryModal';
+import { SupportNotificationsBanner } from '@/components/support/SupportNotificationsBanner';
 import {
   computeMonthlyCounts,
   formatDisplayDateTime,
@@ -818,6 +819,16 @@ export function WallExperience({
             isCreator={resolvedData.isCreator}
             isRecipientRevealView={resolvedData.isRecipientRevealView}
             visibilityMode={wall.visibility_mode}
+          />
+        </div>
+      ) : null}
+
+      {/* Owner-only in-app support update notification (never fetched for friends/visitors) */}
+      {resolvedData.isCreator && !isSample ? (
+        <div className="px-4 pt-2 z-20">
+          <SupportNotificationsBanner
+            context="wall"
+            currentWallSlug={wall.random_slug}
           />
         </div>
       ) : null}

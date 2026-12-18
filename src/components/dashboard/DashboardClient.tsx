@@ -38,6 +38,7 @@ import {
 } from "@/config/brand";
 import { SharePreviewBanner } from "@/components/wall/SharePreviewBanner";
 import { InstagramStorySharePanel } from "@/components/wall/InstagramStorySharePanel";
+import { SupportNotificationsBanner } from "@/components/support/SupportNotificationsBanner";
 import {
   extractUserDisplayName,
   formatSupabaseAuthError,
@@ -520,6 +521,8 @@ export function DashboardClient() {
       {/* Ready state */}
       {state.status === "ready" ? (
         <>
+          <SupportNotificationsBanner context="dashboard" />
+
           {isAnonymousGuest ? (
             <Alert
               variant="info"
