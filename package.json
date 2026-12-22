@@ -17,7 +17,7 @@
     "@fontsource/fredoka": "^5.3.1",
     "@fontsource/patrick-hand": "^5.3.1",
     "@fontsource/quicksand": "^5.3.1",
-    "@supabase/ssr": "^0.6.1",
+    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.49.4",
     "next": "^15.3.0",
     "qrcode": "^1.5.4",
