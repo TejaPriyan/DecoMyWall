@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp, { type Sharp, type Metadata } from "sharp";
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_IMAGES_PER_CONTRIBUTION = 3;
@@ -143,10 +143,10 @@ function expectedSharpFormat(mime: AllowedImageMime): "jpeg" | "png" | "webp" {
 }
 
 function applyFormatEncoding(
-  pipeline: sharp.Sharp,
+  pipeline: Sharp,
   mime: AllowedImageMime,
   qualityOverride?: number
-): sharp.Sharp {
+): Sharp {
   // Sharp strips EXIF, GPS, IPTC, XMP, and ICC metadata by default unless keepMetadata/withMetadata
   // is requested. Re-encoding after .rotate() guarantees a clean image buffer with no EXIF data.
   switch (mime) {
@@ -204,7 +204,7 @@ export async function processUploadedImage(
     );
   }
 
-  let metadata: sharp.Metadata;
+  let metadata: Metadata;
   try {
     // Use failOn: "none" after strict magic-byte & SVG validation so real-world
     // Android/iOS/Canva PNGs with benign iCCP profile warnings or trailing padding
