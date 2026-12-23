@@ -209,6 +209,7 @@ const reportStatusSchema = z.enum([
 
 const optionalIsoDateSchema = z
   .union([z.string(), z.null(), z.undefined()])
+  .optional()
   .transform((value) => {
     if (value === undefined) return undefined;
     if (value === null) return null;
@@ -230,6 +231,7 @@ const optionalIsoDateSchema = z
 
 const optionalPinSchema = z
   .union([z.string(), z.null(), z.undefined()])
+  .optional()
   .transform((value) => {
     if (value === undefined) return undefined;
     if (value === null) return null;
@@ -252,6 +254,7 @@ const optionalPinSchema = z
 function singleLineOptional(maxLength: number) {
   return z
     .union([z.string(), z.null(), z.undefined()])
+    .optional()
     .transform((value) => {
       if (value === undefined) return undefined;
       return sanitizeSingleLineText(value);
@@ -265,6 +268,7 @@ function singleLineOptional(maxLength: number) {
 function multiLineOptional(maxLength: number) {
   return z
     .union([z.string(), z.null(), z.undefined()])
+    .optional()
     .transform((value) => {
       if (value === undefined) return undefined;
       return sanitizePlainText(value);
@@ -389,7 +393,7 @@ export const guestContributionSchema = z
 
     if (!hasMemory && !hasWish && !hasPlan && !hasOpenWhen) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["memory_text"],
         message:
           "Please share at least a 2026 memory, a 2027 wish, a tiny plan, or an Open-When note.",

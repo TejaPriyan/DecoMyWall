@@ -146,7 +146,7 @@ export const createSupportRequestSchema = z
 
     if (data.issue_type === "recover_wall" && !extracted.wall_slug && !extracted.wall_url) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["wall_input"],
         message:
           "Please paste your wall link (for example https://decomywall.mylittlepet.in/w/...) so we can locate your wall.",
@@ -156,7 +156,7 @@ export const createSupportRequestSchema = z
     if (data.issue_type !== "recover_wall") {
       if (!data.message || data.message.length < 5) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["message"],
           message: "Please describe the issue or feedback in at least a few words.",
         });

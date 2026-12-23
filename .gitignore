@@ -43,3 +43,6 @@ next-env.d.ts
 # supabase local CLI link state
 /supabase/.temp/
 /supabase/.branches/
+
+# local video/promo outputs
+/promo-reel/
