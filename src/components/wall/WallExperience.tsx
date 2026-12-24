@@ -38,7 +38,8 @@ import {
   Modal,
 } from '@/components/ui';
 import { KeepsakePosterView } from '@/components/poster';
-import { MEMORY_YEAR, WISH_YEAR } from '@/config/brand';
+import dynamic from 'next/dynamic';
+import { getOrnamentMeta, MEMORY_YEAR, WISH_YEAR } from '@/config/brand';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type {
   ApiErrorResponse,
@@ -62,19 +63,41 @@ import { RewindTimeline } from './RewindTimeline';
 import { ShareWallModal } from './ShareWallModal';
 import { SurpriseRevealBanner } from './SurpriseRevealBanner';
 import { TinyPlansPanel } from './TinyPlansPanel';
+import { ViewDimensionToggle, useViewDimension } from './ViewDimensionToggle';
 import { WallFilterBar } from './WallFilterBar';
 import { WallPhotoStoryModal } from './WallPhotoStoryModal';
 import { SupportNotificationsBanner } from '@/components/support/SupportNotificationsBanner';
+import type { SceneGiftItem } from './three/types';
 import {
   computeMonthlyCounts,
   formatDisplayDateTime,
   FROSTED_PINE_MODAL_CLASS,
+  getContributorLabel,
   getCountdownParts,
+  getShortSenderTag,
   getWallDisplayTitle,
   INITIAL_WALL_FILTERS,
   matchesWallFilters,
   type WallFilterState,
 } from './wall-utils';
+
+const ThreeWallStage = dynamic(
+  () => import('./ThreeWallStage').then((m) => m.ThreeWallStage),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="w-full aspect-[3/4] rounded-[26px] border border-white/10 bg-[#0b2522] flex items-center justify-center"
+      >
+        <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3.5 py-1.5 text-xs font-medium text-[#d2b579]">
+          <SparkIcon size={13} />
+          <span>Loading 3D scene...</span>
+        </span>
+      </div>
+    ),
+  }
+);
 
 export interface WallExperienceProps {
   data?: WallAccessResponse;
@@ -272,6 +295,12 @@ export function WallExperience({
       ? initialViewMode
       : wall?.layout_key ?? 'wish_tree'
   );
+  const {
+    mode: stageDimension,
+    setMode: setStageDimension,
+    webglFailed,
+    handleWebGLUnavailable,
+  } = useViewDimension('3d');
   const [stagePage, setStagePage] = React.useState(0);
   const [filters, setFilters] = React.useState<WallFilterState>(INITIAL_WALL_FILTERS);
   const [rewindDrawerOpen, setRewindDrawerOpen] = React.useState(
@@ -429,6 +458,26 @@ export function WallExperience({
     Math.ceil(filteredContributions.length / GIFTS_PER_STAGE_PAGE)
   );
   const safePage = Math.max(0, Math.min(stagePage, totalPages - 1));
+
+  const pageThreeGifts = React.useMemo<SceneGiftItem[]>(() => {
+    const start = safePage * GIFTS_PER_STAGE_PAGE;
+    return filteredContributions
+      .slice(start, start + GIFTS_PER_STAGE_PAGE)
+      .map((gift) => {
+        const meta = getOrnamentMeta(gift.ornament_variant);
+        const fullAuthor = getContributorLabel(gift);
+        return {
+          id: gift.id,
+          label: getShortSenderTag(gift),
+          ariaLabel: gift.is_sealed
+            ? `${meta.label} from ${fullAuthor}, wrapped secret gift. Tap for details.`
+            : `Unwrap ${meta.label} from ${fullAuthor}`,
+          ornamentVariant: gift.ornament_variant,
+          isSealed: Boolean(gift.is_sealed),
+          isShining: Boolean(meta.isShining),
+        };
+      });
+  }, [filteredContributions, safePage]);
 
   React.useEffect(() => {
     if (stagePage > totalPages - 1) {
@@ -740,12 +789,12 @@ export function WallExperience({
           </div>
         </div>
 
-        {/* Compact frosted 3-scene switcher pills (Wall | Tree | House) + quick List button */}
-        <div className="flex items-center justify-center gap-1.5 pt-0.5">
+        {/* Compact frosted 3-scene switcher pills (Wall | Tree | House), 3D | 2D toggle, and List button */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
           <div
             role="group"
             aria-label="Switch scene style"
-            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/30 p-1 backdrop-blur-md"
+            className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-black/30 p-1 backdrop-blur-md"
           >
             {SCENE_SWITCHER.map(({ id, label, Icon }) => {
               const active = sceneLayout === id;
@@ -756,7 +805,7 @@ export function WallExperience({
                   aria-pressed={active}
                   onClick={() => setSceneLayout(id)}
                   className={[
-                    'inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all',
+                    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-all',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]',
                     active
                       ? 'bg-white/20 text-[#f5f8f4] border border-[#d2b579]/70 shadow-xs'
@@ -770,11 +819,17 @@ export function WallExperience({
             })}
           </div>
 
+          <ViewDimensionToggle
+            mode={stageDimension}
+            onChange={setStageDimension}
+            disabled3d={webglFailed}
+          />
+
           <button
             type="button"
             onClick={() => setRewindDrawerOpen(true)}
             aria-label="Open accessible list and 2026 Rewind"
-            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/30 px-2.5 py-1.5 text-xs font-semibold text-[#c2d4cd] hover:text-white hover:border-[#d2b579]/60 backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/30 px-2.5 py-1 text-xs font-semibold text-[#c2d4cd] hover:text-white hover:border-[#d2b579]/60 backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
           >
             <ListIcon size={12} />
             <span>List</span>
@@ -833,76 +888,100 @@ export function WallExperience({
         </div>
       ) : null}
 
-      {/* Full-Bleed Center 3D Scene Stage (12 Hanging Free Shining Gifts / Page) */}
-      <div className="relative my-auto py-1">
-        <CuteWallStage
-          layoutKey={sceneLayout}
-          topperKey={wall.topper_key ?? 'star'}
-          recipientName={wall.recipient_display_name}
-          contributions={filteredContributions}
-          selectedId={selectedGiftId}
-          page={safePage}
-          onPageChange={setStagePage}
-          onSelectGift={(gift) => setSelectedGiftId(gift.id)}
-          emptyEyebrow={
-            hasActiveFilter
-              ? 'Filtered view'
-              : resolvedData.isCreator && !isSample
-                ? 'Waiting for friends'
-                : undefined
+      {/* Full-Bleed Center Scene Stage: 3D (default) or classic 2D */}
+      <div className="relative my-auto py-1 px-2 sm:px-0">
+        {(() => {
+          const emptyEyebrow = hasActiveFilter
+            ? 'Filtered view'
+            : resolvedData.isCreator && !isSample
+              ? 'Waiting for friends'
+              : undefined;
+          const emptyTitle = hasActiveFilter
+            ? 'No matching gifts'
+            : resolvedData.isCreator && !isSample
+              ? 'No gifts hanging yet'
+              : undefined;
+          const emptyDescription = hasActiveFilter
+            ? 'Clear your filters to see all gifts on this wall.'
+            : resolvedData.isCreator && !isSample
+              ? 'Share your link with friends so they can hang free shining gifts, chocolates, and secret notes!'
+              : undefined;
+          const emptyAction = hasActiveFilter ? (
+            <Button
+              type="button"
+              variant="glass"
+              size="sm"
+              onClick={() => setFilters(INITIAL_WALL_FILTERS)}
+            >
+              Show all gifts
+            </Button>
+          ) : isSample ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => setDemoModalOpen(true)}
+            >
+              Hang a free gift
+            </Button>
+          ) : resolvedData.isCreator ? (
+            <Button
+              type="button"
+              variant="glass"
+              size="sm"
+              onClick={() => setShareOpen(true)}
+            >
+              Share with friends
+            </Button>
+          ) : wall.is_accepting_contributions ? (
+            <Link
+              href={`/w/${wall.random_slug}/contribute`}
+              className={buttonClasses({ variant: 'primary', size: 'sm' })}
+            >
+              Hang the first gift
+            </Link>
+          ) : undefined;
+
+          if (stageDimension === '3d') {
+            return (
+              <ThreeWallStage
+                layoutKey={sceneLayout}
+                topperKey={wall.topper_key ?? 'star'}
+                recipientName={wall.recipient_display_name}
+                gifts={pageThreeGifts}
+                selectedId={selectedGiftId}
+                totalPages={totalPages}
+                currentPage={safePage}
+                onPageChange={setStagePage}
+                onSelectGift={(giftId) => setSelectedGiftId(giftId)}
+                onWebGLUnavailable={handleWebGLUnavailable}
+                enableWheelZoom
+                className="w-full aspect-[3/4]"
+                emptyEyebrow={emptyEyebrow}
+                emptyTitle={emptyTitle}
+                emptyDescription={emptyDescription}
+                emptyAction={emptyAction}
+              />
+            );
           }
-          emptyTitle={
-            hasActiveFilter
-              ? 'No matching gifts'
-              : resolvedData.isCreator && !isSample
-                ? 'No gifts hanging yet'
-                : undefined
-          }
-          emptyDescription={
-            hasActiveFilter
-              ? 'Clear your filters to see all gifts on this wall.'
-              : resolvedData.isCreator && !isSample
-                ? 'Share your link with friends so they can hang free shining gifts, chocolates, and secret notes!'
-                : undefined
-          }
-          emptyAction={
-            hasActiveFilter ? (
-              <Button
-                type="button"
-                variant="glass"
-                size="sm"
-                onClick={() => setFilters(INITIAL_WALL_FILTERS)}
-              >
-                Show all gifts
-              </Button>
-            ) : isSample ? (
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => setDemoModalOpen(true)}
-              >
-                Hang a free gift
-              </Button>
-            ) : resolvedData.isCreator ? (
-              <Button
-                type="button"
-                variant="glass"
-                size="sm"
-                onClick={() => setShareOpen(true)}
-              >
-                Share with friends
-              </Button>
-            ) : wall.is_accepting_contributions ? (
-              <Link
-                href={`/w/${wall.random_slug}/contribute`}
-                className={buttonClasses({ variant: 'primary', size: 'sm' })}
-              >
-                Hang the first gift
-              </Link>
-            ) : undefined
-          }
-        />
+
+          return (
+            <CuteWallStage
+              layoutKey={sceneLayout}
+              topperKey={wall.topper_key ?? 'star'}
+              recipientName={wall.recipient_display_name}
+              contributions={filteredContributions}
+              selectedId={selectedGiftId}
+              page={safePage}
+              onPageChange={setStagePage}
+              onSelectGift={(gift) => setSelectedGiftId(gift.id)}
+              emptyEyebrow={emptyEyebrow}
+              emptyTitle={emptyTitle}
+              emptyDescription={emptyDescription}
+              emptyAction={emptyAction}
+            />
+          );
+        })()}
       </div>
 
       {/* Clean DecoMyTree Floating Bottom Actions */}

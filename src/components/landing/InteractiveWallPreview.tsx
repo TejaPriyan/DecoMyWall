@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   ArrowRightIcon,
@@ -19,6 +20,11 @@ import {
 } from "@/components/artwork";
 import { buttonClasses } from "@/components/ui";
 import {
+  ViewDimensionToggle,
+  useViewDimension,
+  type SceneGiftItem,
+} from "@/components/wall";
+import {
   getMessageFontMeta,
   getOrnamentMeta,
   getPaperStyleMeta,
@@ -29,6 +35,24 @@ import {
   type LandingPreviewNote,
 } from "@/data/sample-wall";
 import type { LayoutKey, TopperKey } from "@/types/yearwoven";
+
+const ThreeWallStage = dynamic(
+  () => import("@/components/wall/ThreeWallStage").then((m) => m.ThreeWallStage),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="w-full aspect-[4/5] rounded-[26px] border border-white/10 bg-[#0b2522] flex items-center justify-center"
+      >
+        <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3.5 py-1.5 text-xs font-medium text-[#d2b579]">
+          <SparkIcon size={13} />
+          <span>Loading 3D scene...</span>
+        </span>
+      </div>
+    ),
+  }
+);
 
 const PREVIEW_SCENES: ReadonlyArray<{
   key: LayoutKey;
@@ -58,6 +82,12 @@ const PREVIEW_SCENES: ReadonlyArray<{
 
 export function InteractiveWallPreview() {
   const [activeLayout, setActiveLayout] = useState<LayoutKey>("wish_tree");
+  const {
+    mode: stageDimension,
+    setMode: setStageDimension,
+    webglFailed,
+    handleWebGLUnavailable,
+  } = useViewDimension("3d");
   const [selectedNote, setSelectedNote] = useState<LandingPreviewNote | null>(
     null
   );
@@ -134,6 +164,22 @@ export function InteractiveWallPreview() {
     PREVIEW_SCENES.find((s) => s.key === activeLayout) ?? PREVIEW_SCENES[1];
   const slots = SCENE_GIFT_SLOTS[activeLayout];
 
+  const threeGifts = useMemo<SceneGiftItem[]>(
+    () =>
+      LANDING_PREVIEW_NOTES.slice(0, slots.length).map((note) => {
+        const meta = getOrnamentMeta(note.ornament);
+        return {
+          id: note.id,
+          label: note.author,
+          ariaLabel: `Inspect gift from ${note.author} (${meta.label})`,
+          ornamentVariant: note.ornament,
+          isSealed: !ownerPreviewMode,
+          isShining: Boolean(meta.isShining),
+        };
+      }),
+    [slots.length, ownerPreviewMode]
+  );
+
   const selectedFontMeta = selectedNote
     ? getMessageFontMeta(selectedNote.messageFont)
     : null;
@@ -146,109 +192,138 @@ export function InteractiveWallPreview() {
   const isDarkPaper = selectedPaperMeta?.textTone === "light";
 
   return (
-    <div className="relative flex flex-col items-center w-full">
-      {/* Sleek frosted Wall | Tree | House switcher pills */}
-      <div
-        role="tablist"
-        aria-label="Preview Wall, Tree, or House scene"
-        className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#081a17]/75 p-1 backdrop-blur-md shadow-[0_8px_20px_-8px_rgba(0,0,0,0.5)] z-20"
-      >
-        {PREVIEW_SCENES.map((scene) => {
-          const isSelected = activeLayout === scene.key;
-          return (
-            <button
-              key={scene.key}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              aria-controls={`landing-scene-panel-${scene.key}`}
-              id={`landing-scene-tab-${scene.key}`}
-              onClick={() => setActiveLayout(scene.key)}
-              className={[
-                "inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold yw-font-display transition-all",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]",
-                isSelected
-                  ? "bg-[#d2b579] text-[#0b2522] shadow-sm"
-                  : "text-[#d5e3de] hover:text-[#ffffff] hover:bg-white/10",
-              ].join(" ")}
-            >
-              {scene.key === "memory_wall" ? (
-                <WallGridIcon size={13} />
-              ) : scene.key === "wish_tree" ? (
-                <TreeIcon size={13} />
-              ) : (
-                <ConstellationIcon size={13} />
-              )}
-              <span>{scene.shortLabel}</span>
-            </button>
-          );
-        })}
+    <div className="relative flex flex-col items-center w-full gap-2">
+      {/* Sleek frosted Wall | Tree | House switcher + compact 3D | 2D toggle */}
+      <div className="flex flex-wrap items-center justify-center gap-1.5 z-20">
+        <div
+          role="tablist"
+          aria-label="Preview Wall, Tree, or House scene"
+          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#081a17]/75 p-1 backdrop-blur-md shadow-[0_8px_20px_-8px_rgba(0,0,0,0.5)]"
+        >
+          {PREVIEW_SCENES.map((scene) => {
+            const isSelected = activeLayout === scene.key;
+            return (
+              <button
+                key={scene.key}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                aria-controls={`landing-scene-panel-${scene.key}`}
+                id={`landing-scene-tab-${scene.key}`}
+                onClick={() => setActiveLayout(scene.key)}
+                className={[
+                  "inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold yw-font-display transition-all",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]",
+                  isSelected
+                    ? "bg-[#d2b579] text-[#0b2522] shadow-sm"
+                    : "text-[#d5e3de] hover:text-[#ffffff] hover:bg-white/10",
+                ].join(" ")}
+              >
+                {scene.key === "memory_wall" ? (
+                  <WallGridIcon size={13} />
+                ) : scene.key === "wish_tree" ? (
+                  <TreeIcon size={13} />
+                ) : (
+                  <ConstellationIcon size={13} />
+                )}
+                <span>{scene.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <ViewDimensionToggle
+          mode={stageDimension}
+          onChange={setStageDimension}
+          disabled3d={webglFailed}
+          size="sm"
+        />
       </div>
 
-      {/* Giant live 3D Scene Stage blending seamlessly into dark-pine canvas */}
+      {/* Interactive 3D (default) or classic 2D Wall / Tree / House stage */}
       <div
         role="tabpanel"
         id={`landing-scene-panel-${activeLayout}`}
         aria-labelledby={`landing-scene-tab-${activeLayout}`}
-        className="relative -mt-2 w-full"
+        className="relative w-full"
       >
-        <div className="relative mx-auto w-full max-w-[355px] sm:max-w-[325px] overflow-hidden rounded-[26px]">
-          <CuteSceneBackdrop
-            layoutKey={activeLayout}
-            topperKey={activeScene.topper}
-            topperSize={52}
-            priority
-            alt={`Interactive ${activeScene.label} decorated with 12 free shining gifts and chocolates`}
-          >
-            {/* 12 swaying FREE shining gifts & chocolates */}
-            {LANDING_PREVIEW_NOTES.slice(0, slots.length).map((note, idx) => {
-              const slot = slots[idx];
-              const meta = getOrnamentMeta(note.ornament);
-              const isSelected = selectedNote?.id === note.id;
-              return (
-                <button
-                  key={note.id}
-                  type="button"
-                  onClick={() => setSelectedNote(note)}
-                  aria-label={`Inspect gift from ${note.author} (${meta.label})`}
-                  style={{
-                    left: `${slot.x}%`,
-                    top: `${slot.y}%`,
-                    transform: `translate(-50%, -50%) rotate(${slot.tilt}deg)`,
-                  }}
-                  className="group absolute z-20 flex flex-col items-center rounded-2xl p-0.5 transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
-                >
-                  <span className="drop-shadow-[0_6px_10px_rgba(4,14,12,0.42)]">
-                    <CuteGiftCharm
-                      variant={note.ornament}
-                      size={44}
-                      shining={meta.isShining}
-                      selected={isSelected}
-                      animated
-                    />
-                  </span>
-                  <span className="yw-name-pill -mt-1 max-w-[78px] truncate rounded-full px-2 py-0.5 text-[10px] font-semibold yw-font-display leading-tight">
-                    {note.author}
-                  </span>
-                </button>
-              );
-            })}
+        {stageDimension === "3d" ? (
+          <div className="mx-auto w-full max-w-[390px] sm:max-w-[380px]">
+            <ThreeWallStage
+              layoutKey={activeLayout}
+              topperKey={activeScene.topper}
+              recipientName="Maya"
+              gifts={threeGifts}
+              selectedId={selectedNote?.id ?? null}
+              enableWheelZoom={false}
+              className="w-full aspect-[4/5]"
+              hintText="Drag to spin · Tap a gift"
+              onWebGLUnavailable={handleWebGLUnavailable}
+              onSelectGift={(giftId) => {
+                const found = LANDING_PREVIEW_NOTES.find((n) => n.id === giftId);
+                if (found) setSelectedNote(found);
+              }}
+            />
+          </div>
+        ) : (
+          <div className="relative mx-auto w-full max-w-[355px] sm:max-w-[325px] overflow-hidden rounded-[26px]">
+            <CuteSceneBackdrop
+              layoutKey={activeLayout}
+              topperKey={activeScene.topper}
+              topperSize={52}
+              priority
+              alt={`Interactive ${activeScene.label} decorated with 12 free shining gifts and chocolates`}
+            >
+              {/* 12 swaying FREE shining gifts & chocolates */}
+              {LANDING_PREVIEW_NOTES.slice(0, slots.length).map((note, idx) => {
+                const slot = slots[idx];
+                const meta = getOrnamentMeta(note.ornament);
+                const isSelected = selectedNote?.id === note.id;
+                return (
+                  <button
+                    key={note.id}
+                    type="button"
+                    onClick={() => setSelectedNote(note)}
+                    aria-label={`Inspect gift from ${note.author} (${meta.label})`}
+                    style={{
+                      left: `${slot.x}%`,
+                      top: `${slot.y}%`,
+                      transform: `translate(-50%, -50%) rotate(${slot.tilt}deg)`,
+                    }}
+                    className="group absolute z-20 flex flex-col items-center rounded-2xl p-0.5 transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
+                  >
+                    <span className="drop-shadow-[0_6px_10px_rgba(4,14,12,0.42)]">
+                      <CuteGiftCharm
+                        variant={note.ornament}
+                        size={44}
+                        shining={meta.isShining}
+                        selected={isSelected}
+                        animated
+                      />
+                    </span>
+                    <span className="yw-name-pill -mt-1 max-w-[78px] truncate rounded-full px-2 py-0.5 text-[10px] font-semibold yw-font-display leading-tight">
+                      {note.author}
+                    </span>
+                  </button>
+                );
+              })}
 
-            {/* Subtle floating tap prompt at foot of scene */}
-            <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-20 flex justify-center">
-              <span className="yw-name-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium">
-                <SparkIcon size={11} className="text-[#e4ca90]" />
-                <span>Tap any shining gift to peek</span>
-              </span>
-            </div>
-          </CuteSceneBackdrop>
+              {/* Subtle floating tap prompt at foot of scene */}
+              <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-20 flex justify-center">
+                <span className="yw-name-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium">
+                  <SparkIcon size={11} className="text-[#e4ca90]" />
+                  <span>Tap any shining gift to peek</span>
+                </span>
+              </div>
+            </CuteSceneBackdrop>
 
-          {/* Soft vignette mask so edges melt smoothly into #0b2522 pine canvas */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[26px] ring-1 ring-inset ring-white/10"
-          />
-        </div>
+            {/* Soft vignette mask so edges melt smoothly into #0b2522 pine canvas */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-[26px] ring-1 ring-inset ring-white/10"
+            />
+          </div>
+        )}
       </div>
 
       {/* Frosted Pop-in Sheet when a visitor taps any hanging gift */}

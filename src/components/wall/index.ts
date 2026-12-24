@@ -4,6 +4,14 @@ export type { WallExperienceProps } from './WallExperience';
 export { CuteWallStage, GIFTS_PER_STAGE_PAGE } from './CuteWallStage';
 export type { CuteWallStageProps } from './CuteWallStage';
 
+export {
+  ViewDimensionToggle,
+  useViewDimension,
+  VIEW_DIMENSION_STORAGE_KEY,
+} from './ViewDimensionToggle';
+export type { ViewDimensionToggleProps } from './ViewDimensionToggle';
+export type { StageDimensionMode, SceneGiftItem } from './three/types';
+
 export { GiftUnwrapModal } from './GiftUnwrapModal';
 export type { GiftUnwrapModalProps } from './GiftUnwrapModal';
 
