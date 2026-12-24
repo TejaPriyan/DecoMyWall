@@ -31,6 +31,9 @@ export interface CuteWallStageProps {
   onPageChange?: (nextPage: number) => void;
   onSelectGift: (contribution: PublicContributionDTO) => void;
   emptyAction?: React.ReactNode;
+  emptyEyebrow?: string;
+  emptyTitle?: string;
+  emptyDescription?: string;
 }
 
 export function CuteWallStage({
@@ -43,6 +46,9 @@ export function CuteWallStage({
   onPageChange,
   onSelectGift,
   emptyAction,
+  emptyEyebrow,
+  emptyTitle,
+  emptyDescription,
 }: CuteWallStageProps) {
   const [internalPage, setInternalPage] = React.useState(0);
 
@@ -182,13 +188,14 @@ export function CuteWallStage({
           <div className="absolute inset-x-4 bottom-5 z-20 rounded-[22px] border border-white/15 bg-[#0e2d28]/90 px-4 py-4 text-center text-[#f5f8f4] shadow-xl backdrop-blur-md space-y-2">
             <p className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#d2b579]">
               <SparkIcon size={12} />
-              <span>Ready to decorate</span>
+              <span>{emptyEyebrow ?? 'Ready to decorate'}</span>
             </p>
             <p className="yw-font-display text-base font-semibold text-[#f5f8f4]">
-              No gifts hanging for {recipientName} yet
+              {emptyTitle ?? `No gifts hanging for ${recipientName} yet`}
             </p>
             <p className="text-xs leading-relaxed text-[#c2d4cd]">
-              Hang the very first free shining gift, chocolate, or note!
+              {emptyDescription ??
+                'Hang the very first free shining gift, chocolate, or note!'}
             </p>
             {emptyAction ? <div className="pt-1">{emptyAction}</div> : null}
           </div>

@@ -844,6 +844,27 @@ export function WallExperience({
           page={safePage}
           onPageChange={setStagePage}
           onSelectGift={(gift) => setSelectedGiftId(gift.id)}
+          emptyEyebrow={
+            hasActiveFilter
+              ? 'Filtered view'
+              : resolvedData.isCreator && !isSample
+                ? 'Waiting for friends'
+                : undefined
+          }
+          emptyTitle={
+            hasActiveFilter
+              ? 'No matching gifts'
+              : resolvedData.isCreator && !isSample
+                ? 'No gifts hanging yet'
+                : undefined
+          }
+          emptyDescription={
+            hasActiveFilter
+              ? 'Clear your filters to see all gifts on this wall.'
+              : resolvedData.isCreator && !isSample
+                ? 'Share your link with friends so they can hang free shining gifts, chocolates, and secret notes!'
+                : undefined
+          }
           emptyAction={
             hasActiveFilter ? (
               <Button
@@ -862,6 +883,15 @@ export function WallExperience({
                 onClick={() => setDemoModalOpen(true)}
               >
                 Hang a free gift
+              </Button>
+            ) : resolvedData.isCreator ? (
+              <Button
+                type="button"
+                variant="glass"
+                size="sm"
+                onClick={() => setShareOpen(true)}
+              >
+                Share with friends
               </Button>
             ) : wall.is_accepting_contributions ? (
               <Link
