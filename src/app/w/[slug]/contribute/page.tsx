@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { BRAND_NAME } from '@/config/brand';
+import { BRAND_NAME, OG_IMAGE_VERSION } from '@/config/brand';
 import {
   buildWallShareCopy,
   getWallSharePreviewBySlug,
@@ -25,8 +25,8 @@ export async function generateMetadata({
   });
 
   const encodedSlug = encodeURIComponent(slug);
-  const ogImageUrl = `/w/${encodedSlug}/contribute/opengraph-image`;
-  const twitterImageUrl = `/w/${encodedSlug}/contribute/twitter-image`;
+  const ogImageUrl = `/w/${encodedSlug}/contribute/opengraph-image?v=${OG_IMAGE_VERSION}`;
+  const twitterImageUrl = `/w/${encodedSlug}/contribute/twitter-image?v=${OG_IMAGE_VERSION}`;
 
   return {
     title: copy.title,

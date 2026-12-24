@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   contributorInvite,
   getSceneShareLabel,
+  OG_IMAGE_VERSION,
 } from "@/config/brand";
 import {
   buildWallShareCopy,
@@ -203,8 +204,8 @@ describe("wall, contribute, and reveal generateMetadata", () => {
     expect(wallMeta.robots).toEqual({ index: false, follow: false });
     const wallOgImages = getImageUrls(wallMeta.openGraph?.images);
     const wallTwitterImages = getImageUrls(wallMeta.twitter?.images);
-    expect(wallOgImages).toContain(`/w/${slug}/opengraph-image`);
-    expect(wallTwitterImages).toContain(`/w/${slug}/twitter-image`);
+    expect(wallOgImages).toContain(`/w/${slug}/opengraph-image?v=${OG_IMAGE_VERSION}`);
+    expect(wallTwitterImages).toContain(`/w/${slug}/twitter-image?v=${OG_IMAGE_VERSION}`);
 
     const contributeMeta = await generateContributeMetadata({
       params: Promise.resolve({ slug }),
@@ -212,8 +213,12 @@ describe("wall, contribute, and reveal generateMetadata", () => {
     expect(contributeMeta.robots).toEqual({ index: false, follow: false });
     const contributeOgImages = getImageUrls(contributeMeta.openGraph?.images);
     const contributeTwitterImages = getImageUrls(contributeMeta.twitter?.images);
-    expect(contributeOgImages).toContain(`/w/${slug}/contribute/opengraph-image`);
-    expect(contributeTwitterImages).toContain(`/w/${slug}/contribute/twitter-image`);
+    expect(contributeOgImages).toContain(
+      `/w/${slug}/contribute/opengraph-image?v=${OG_IMAGE_VERSION}`
+    );
+    expect(contributeTwitterImages).toContain(
+      `/w/${slug}/contribute/twitter-image?v=${OG_IMAGE_VERSION}`
+    );
 
     const revealMeta = await generateRevealMetadata({
       params: Promise.resolve({ token }),
@@ -221,8 +226,12 @@ describe("wall, contribute, and reveal generateMetadata", () => {
     expect(revealMeta.robots).toEqual({ index: false, follow: false });
     const revealOgImages = getImageUrls(revealMeta.openGraph?.images);
     const revealTwitterImages = getImageUrls(revealMeta.twitter?.images);
-    expect(revealOgImages).toContain(`/reveal/${token}/opengraph-image`);
-    expect(revealTwitterImages).toContain(`/reveal/${token}/twitter-image`);
+    expect(revealOgImages).toContain(
+      `/reveal/${token}/opengraph-image?v=${OG_IMAGE_VERSION}`
+    );
+    expect(revealTwitterImages).toContain(
+      `/reveal/${token}/twitter-image?v=${OG_IMAGE_VERSION}`
+    );
   });
 });
 
@@ -230,7 +239,9 @@ describe("SharePreviewBanner wiring contracts", () => {
   it("points SharePreviewBanner to /opengraph-image and wires it into wizard, wall modal, and dashboard", () => {
     const bannerSource = readSource("src/components/wall/SharePreviewBanner.tsx");
     expect(bannerSource).toContain("/opengraph-image");
-    expect(bannerSource).toContain("`/w/${encodeURIComponent(slug)}/opengraph-image`");
+    expect(bannerSource).toContain(
+      "`/w/${encodeURIComponent(slug)}/opengraph-image?v=${OG_IMAGE_VERSION}`"
+    );
 
     const wizardSource = readSource("src/components/wizard/ShareCreatedWallsStep.tsx");
     expect(wizardSource).toContain("SharePreviewBanner");

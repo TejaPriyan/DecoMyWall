@@ -16,6 +16,7 @@ import {
   CONTRIBUTION_CONSENT_NOTICE,
   GIFTS_ONLY_CONSENT_NOTICE,
   MEMORY_YEAR,
+  OG_IMAGE_VERSION,
   WISH_YEAR,
 } from "@/config/brand";
 import {
@@ -46,7 +47,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/opengraph-image",
+        url: `/opengraph-image?v=${OG_IMAGE_VERSION}`,
         width: 1200,
         height: 630,
         alt: `${BRAND_NAME} — ${BRAND_MOTTO}`,
@@ -57,7 +58,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `${PRIVACY_TITLE} | ${BRAND_NAME}`,
     description: PRIVACY_DESCRIPTION,
-    images: ["/twitter-image"],
+    images: [`/twitter-image?v=${OG_IMAGE_VERSION}`],
   },
 };
 

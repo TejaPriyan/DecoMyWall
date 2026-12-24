@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { PageShell } from '@/components/layout';
 import { LoadingSkeleton } from '@/components/ui';
-import { BRAND_NAME } from '@/config/brand';
+import { BRAND_NAME, OG_IMAGE_VERSION } from '@/config/brand';
 import {
   buildWallShareCopy,
   getWallSharePreviewBySlug,
@@ -28,8 +28,8 @@ export async function generateMetadata({
   });
 
   const encodedSlug = encodeURIComponent(slug);
-  const ogImageUrl = `/w/${encodedSlug}/opengraph-image`;
-  const twitterImageUrl = `/w/${encodedSlug}/twitter-image`;
+  const ogImageUrl = `/w/${encodedSlug}/opengraph-image?v=${OG_IMAGE_VERSION}`;
+  const twitterImageUrl = `/w/${encodedSlug}/twitter-image?v=${OG_IMAGE_VERSION}`;
 
   return {
     title: copy.title,

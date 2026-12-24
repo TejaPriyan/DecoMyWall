@@ -17,6 +17,7 @@ export const BRAND_TAGLINE =
   "The moments we made in 2026, the wishes we carry into 2027.";
 export const MEMORY_YEAR = 2026;
 export const WISH_YEAR = 2027;
+export const OG_IMAGE_VERSION = "2";
 
 export const SITE_DESCRIPTION =
   "Deco your 2026 Cozy Fairy Wall, Wish Tree, or Cozy Gift House with friends — hang 26 free shining gifts, chocolates, plushies, and secret 2027 wishes.";

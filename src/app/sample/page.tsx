@@ -2,7 +2,13 @@ import React from "react";
 import type { Metadata } from "next";
 import { PageShell } from "@/components/layout";
 import { WallExperience } from "@/components/wall";
-import { BRAND_MOTTO, BRAND_NAME, MEMORY_YEAR, WISH_YEAR } from "@/config/brand";
+import {
+  BRAND_MOTTO,
+  BRAND_NAME,
+  MEMORY_YEAR,
+  OG_IMAGE_VERSION,
+  WISH_YEAR,
+} from "@/config/brand";
 import { SAMPLE_WALL_RESPONSE } from "@/data/sample-wall";
 import {
   buildSampleJsonLd,
@@ -32,7 +38,7 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/opengraph-image",
+        url: `/opengraph-image?v=${OG_IMAGE_VERSION}`,
         width: 1200,
         height: 630,
         alt: `${BRAND_NAME} — ${BRAND_MOTTO}`,
@@ -43,7 +49,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `${SAMPLE_TITLE} | ${BRAND_NAME}`,
     description: SAMPLE_DESCRIPTION,
-    images: ["/twitter-image"],
+    images: [`/twitter-image?v=${OG_IMAGE_VERSION}`],
   },
 };
 

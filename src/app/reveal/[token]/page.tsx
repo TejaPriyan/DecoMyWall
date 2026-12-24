@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { BRAND_NAME } from '@/config/brand';
+import { BRAND_NAME, OG_IMAGE_VERSION } from '@/config/brand';
 import {
   buildWallShareCopy,
   getRevealSharePreviewByToken,
@@ -25,8 +25,8 @@ export async function generateMetadata({
   });
 
   const encodedToken = encodeURIComponent(token);
-  const ogImageUrl = `/reveal/${encodedToken}/opengraph-image`;
-  const twitterImageUrl = `/reveal/${encodedToken}/twitter-image`;
+  const ogImageUrl = `/reveal/${encodedToken}/opengraph-image?v=${OG_IMAGE_VERSION}`;
+  const twitterImageUrl = `/reveal/${encodedToken}/twitter-image?v=${OG_IMAGE_VERSION}`;
 
   return {
     title: copy.title,

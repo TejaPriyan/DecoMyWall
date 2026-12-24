@@ -3,7 +3,11 @@
 import * as React from "react";
 import { CuteTopper, DownloadIcon } from "@/components/artwork";
 import { Button } from "@/components/ui";
-import { getLayoutMeta, getSceneShareLabel } from "@/config/brand";
+import {
+  getLayoutMeta,
+  getSceneShareLabel,
+  OG_IMAGE_VERSION,
+} from "@/config/brand";
 import type { LayoutKey, TopperKey } from "@/types/yearwoven";
 
 export interface SharePreviewBannerProps {
@@ -56,7 +60,7 @@ export function SharePreviewBanner({
       resetTimerRef.current = null;
     }
 
-    const imageUrl = `/w/${encodeURIComponent(slug)}/opengraph-image`;
+    const imageUrl = `/w/${encodeURIComponent(slug)}/opengraph-image?v=${OG_IMAGE_VERSION}`;
     setDownloadState("downloading");
 
     try {
