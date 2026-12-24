@@ -71,7 +71,28 @@ const SCENE_ASSET_FILES: Record<LayoutKey, string> = {
   constellation: "cozy-house-3d.png",
 };
 
+const OG_SCENE_ASSET_FILES: Record<LayoutKey, string> = {
+  wish_tree: "og-wish-tree.png",
+  memory_wall: "og-cozy-wall.png",
+  constellation: "og-gift-house.png",
+};
+
+const OG_SCENE_SIZES: Record<LayoutKey, { width: number; height: number }> = {
+  wish_tree: { width: 515, height: 560 },
+  memory_wall: { width: 540, height: 469 },
+  constellation: { width: 530, height: 513 },
+};
+
 const sceneDataUrlCache = new Map<LayoutKey, string>();
+const ogSceneDataUrlCache = new Map<LayoutKey, string>();
+let ogFontsCache:
+  | Array<{
+      name: string;
+      data: ArrayBuffer;
+      weight: 500 | 600 | 700;
+      style: "normal";
+    }>
+  | null = null;
 
 function normalizeLayoutKey(value: unknown): LayoutKey {
   if (value === "memory_wall" || value === "constellation" || value === "wish_tree") {
@@ -130,6 +151,88 @@ function getSceneDataUrl(layoutKey: LayoutKey): string | null {
   } catch {
     return null;
   }
+}
+
+function getOgSceneDataUrl(layoutKey: LayoutKey): string | null {
+  const normalized = normalizeLayoutKey(layoutKey);
+  const cached = ogSceneDataUrlCache.get(normalized);
+  if (cached) {
+    return cached;
+  }
+
+  const filePath = path.join(
+    process.cwd(),
+    "public",
+    "assets",
+    "cute",
+    OG_SCENE_ASSET_FILES[normalized]
+  );
+
+  try {
+    const bytes = fs.readFileSync(filePath);
+    const dataUrl = `data:image/png;base64,${bytes.toString("base64")}`;
+    ogSceneDataUrlCache.set(normalized, dataUrl);
+    return dataUrl;
+  } catch {
+    return getSceneDataUrl(normalized);
+  }
+}
+
+function getOgDisplayDomain(): string | null {
+  const siteUrl = getSiteUrl();
+  const host = siteUrl.replace(/^https?:\/\//, "").replace(/\/.*$/, "").trim();
+  if (!host || /^localhost(?::|$)/i.test(host) || /^127\.0\.0\.1(?::|$)/.test(host)) {
+    return null;
+  }
+  return host;
+}
+
+function getFredokaOgFonts() {
+  if (ogFontsCache) {
+    return ogFontsCache;
+  }
+
+  const weights: Array<{ weight: 500 | 600 | 700; file: string }> = [
+    { weight: 500, file: "fredoka-latin-500-normal.woff" },
+    { weight: 600, file: "fredoka-latin-600-normal.woff" },
+    { weight: 700, file: "fredoka-latin-700-normal.woff" },
+  ];
+
+  const loaded: Array<{
+    name: string;
+    data: ArrayBuffer;
+    weight: 500 | 600 | 700;
+    style: "normal";
+  }> = [];
+
+  for (const entry of weights) {
+    try {
+      const fontPath = path.join(
+        process.cwd(),
+        "node_modules",
+        "@fontsource",
+        "fredoka",
+        "files",
+        entry.file
+      );
+      const buffer = fs.readFileSync(fontPath);
+      const arrayBuffer = buffer.buffer.slice(
+        buffer.byteOffset,
+        buffer.byteOffset + buffer.byteLength
+      ) as ArrayBuffer;
+      loaded.push({
+        name: "Fredoka",
+        data: arrayBuffer,
+        weight: entry.weight,
+        style: "normal",
+      });
+    } catch {
+      // Fall back gracefully if font file is unavailable.
+    }
+  }
+
+  ogFontsCache = loaded;
+  return loaded;
 }
 
 /**
@@ -537,9 +640,194 @@ function renderSparkleStarSvg() {
   );
 }
 
+function renderSnowDotsOverlaySvg() {
+  const dots: Array<[number, number, number, number]> = [
+    [62, 52, 2.5, 0.22],
+    [186, 86, 1.8, 0.16],
+    [320, 44, 2.2, 0.2],
+    [480, 74, 2, 0.15],
+    [618, 48, 2.8, 0.22],
+    [712, 92, 1.9, 0.18],
+    [1132, 68, 2.6, 0.2],
+    [104, 210, 1.8, 0.14],
+    [548, 170, 2.2, 0.16],
+    [42, 340, 2.4, 0.18],
+    [610, 290, 1.8, 0.14],
+    [1156, 260, 2.2, 0.18],
+    [78, 496, 2, 0.16],
+    [224, 578, 2.4, 0.18],
+    [438, 566, 1.8, 0.14],
+    [594, 522, 2.6, 0.2],
+    [694, 588, 2, 0.16],
+    [1128, 540, 2.8, 0.22],
+    [1080, 148, 1.8, 0.16],
+    [360, 134, 1.6, 0.14],
+  ];
+
+  return h(
+    "svg",
+    {
+      width: 1200,
+      height: 630,
+      viewBox: "0 0 1200 630",
+      fill: "none",
+      style: {
+        position: "absolute",
+        top: 0,
+        left: 0,
+      },
+    },
+    ...dots.map(([cx, cy, r, opacity]) =>
+      h("circle", {
+        cx,
+        cy,
+        r,
+        fill: "#ffffff",
+        opacity,
+      })
+    )
+  );
+}
+
+function renderBrandWordmarkSwooshSvg() {
+  return h(
+    "svg",
+    {
+      width: 244,
+      height: 18,
+      viewBox: "0 0 244 18",
+      fill: "none",
+    },
+    h("path", {
+      d: "M5 13 C68 3, 168 3, 238 11",
+      stroke: "#f04c5a",
+      strokeWidth: 7,
+      strokeLinecap: "round",
+    })
+  );
+}
+
+function renderAccentRaysSvg() {
+  return h(
+    "svg",
+    {
+      width: 34,
+      height: 34,
+      viewBox: "0 0 34 34",
+      fill: "none",
+      style: {
+        marginLeft: "4px",
+        marginBottom: "22px",
+      },
+    },
+    h("line", {
+      x1: 6,
+      y1: 12,
+      x2: 12,
+      y2: 4,
+      stroke: "#f04c5a",
+      strokeWidth: 4.5,
+      strokeLinecap: "round",
+    }),
+    h("line", {
+      x1: 14,
+      y1: 19,
+      x2: 26,
+      y2: 11,
+      stroke: "#f04c5a",
+      strokeWidth: 4.5,
+      strokeLinecap: "round",
+    }),
+    h("line", {
+      x1: 16,
+      y1: 28,
+      x2: 28,
+      y2: 27,
+      stroke: "#f04c5a",
+      strokeWidth: 4.5,
+      strokeLinecap: "round",
+    })
+  );
+}
+
+function renderCtaArrowSvg() {
+  return h(
+    "svg",
+    {
+      width: 30,
+      height: 30,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      style: {
+        marginLeft: "12px",
+      },
+    },
+    h("path", {
+      d: "M5 12 H19",
+      stroke: "#ffffff",
+      strokeWidth: 3.2,
+      strokeLinecap: "round",
+    }),
+    h("path", {
+      d: "M13 6 L19 12 L13 18",
+      stroke: "#ffffff",
+      strokeWidth: 3.2,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+    })
+  );
+}
+
+function getMinimalOgCopy(
+  layoutKey: LayoutKey,
+  mode: WallShareMode,
+  isOpaque: boolean
+): { line1: string; line2: string; ctaLabel: string } {
+  if (mode === "reveal") {
+    if (isOpaque) {
+      return { line1: "Open your", line2: "keepsake!", ctaLabel: "Open keepsake" };
+    }
+    if (layoutKey === "memory_wall") {
+      return { line1: "Unwrap your", line2: "cozy wall!", ctaLabel: "Unwrap gifts" };
+    }
+    if (layoutKey === "constellation") {
+      return { line1: "Unwrap your", line2: "gift house!", ctaLabel: "Unwrap gifts" };
+    }
+    return { line1: "Unwrap your", line2: "wish tree!", ctaLabel: "Unwrap gifts" };
+  }
+
+  if (isOpaque) {
+    return {
+      line1: "Come decorate",
+      line2: "my wall!",
+      ctaLabel: "Open keepsake",
+    };
+  }
+
+  if (layoutKey === "memory_wall") {
+    return {
+      line1: "Come decorate",
+      line2: "my wall!",
+      ctaLabel: "Start decorating",
+    };
+  }
+  if (layoutKey === "constellation") {
+    return {
+      line1: "Come decorate",
+      line2: "my house!",
+      ctaLabel: "Start decorating",
+    };
+  }
+  return {
+    line1: "Come decorate",
+    line2: "my tree!",
+    ctaLabel: "Start decorating",
+  };
+}
+
 /**
- * Renders the dynamic 1200x630 PNG social card featuring the wall's 3D scene illustration
- * alongside privacy-safe invitation copy.
+ * Renders the dynamic 1200x630 PNG social card featuring a clean, minimal invitation
+ * headline, coral action pill, and seamless scene illustration.
  */
 export async function renderWallShareOgImage(preview: {
   recipientName: string | null;
@@ -551,54 +839,25 @@ export async function renderWallShareOgImage(preview: {
     ? "wish_tree"
     : normalizeLayoutKey(preview.layoutKey);
 
-  const copy = buildWallShareCopy({
-    recipientDisplayName: preview.recipientName,
-    layoutKey: effectiveLayout,
-    mode: preview.mode,
-    isOpaque: preview.isOpaque,
-  });
+  const ogCopy = getMinimalOgCopy(effectiveLayout, preview.mode, preview.isOpaque);
+  const sceneDataUrl = getOgSceneDataUrl(effectiveLayout);
+  const sceneSize = OG_SCENE_SIZES[effectiveLayout];
+  const displayDomain = getOgDisplayDomain();
+  const fonts = getFredokaOgFonts();
 
-  const safeName = sanitizeRecipientName(preview.recipientName);
-  const sceneDataUrl = getSceneDataUrl(effectiveLayout);
-
-  const headline = copy.isOpaque
-    ? `Open this private ${MEMORY_YEAR} keepsake!`
-    : preview.mode === "reveal"
-      ? `For ${safeName}: Open your ${MEMORY_YEAR} ${copy.sceneName}!`
-      : `Deco ${safeName}'s ${copy.sceneName}!`;
-
-  const subline = copy.isOpaque
-    ? `Hang free shining gifts, ${MEMORY_YEAR} memories, and secret ${WISH_YEAR} wishes on ${BRAND_NAME}.`
-    : preview.mode === "reveal"
-      ? `Friends decorated your ${copy.sceneName} with shining gifts and secret ${WISH_YEAR} wishes.`
-      : `Deco my wall and wish me a New Year! Hang free gifts, photos, and secret ${WISH_YEAR} wishes.`;
-
-  const ctaLabel = copy.isOpaque
-    ? "Open keepsake"
-    : preview.mode === "reveal"
-      ? "Unwrap my gifts"
-      : "Wish me a New Year";
-
-  const badgeLabel = copy.isOpaque
-    ? `${BRAND_NAME} · Private Link`
-    : "26 Free Gifts · No Sign-up";
-
-  const headlineFontSize = headline.length > 36 ? "44px" : "52px";
-
-  const leftCardContent = sceneDataUrl
+  const heroArt = sceneDataUrl
     ? h("img", {
         src: sceneDataUrl,
-        width: 336,
-        height: 448,
-        alt: copy.sceneName,
+        width: sceneSize.width,
+        height: sceneSize.height,
+        alt: getSceneShareWord(effectiveLayout),
         style: {
-          width: "336px",
-          height: "448px",
-          borderRadius: "20px",
-          objectFit: "cover",
+          width: `${sceneSize.width}px`,
+          height: `${sceneSize.height}px`,
+          objectFit: "contain",
         },
       })
-    : renderInlineGiftSvg(210, 230);
+    : renderInlineGiftSvg(280, 300);
 
   const rawResponse = new ImageResponse(
     h(
@@ -611,181 +870,147 @@ export async function renderWallShareOgImage(preview: {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          backgroundColor: "#0b2522",
+          backgroundColor: "#0d2723",
           backgroundImage:
-            "radial-gradient(circle at 18% 24%, rgba(210, 181, 121, 0.22), transparent 46%), radial-gradient(circle at 86% 78%, rgba(199, 68, 73, 0.24), transparent 52%)",
-          color: "#f5f8f4",
-          padding: "48px 58px",
+            "radial-gradient(circle at 76% 52%, rgba(34, 108, 82, 0.22), transparent 54%)",
+          color: "#ffffff",
+          padding: "40px 44px 40px 76px",
           fontFamily:
-            "system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+            fonts.length > 0
+              ? "Fredoka, system-ui, -apple-system, sans-serif"
+              : "system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
           position: "relative",
         },
       },
-      // Outer gold frame
-      h("div", {
-        style: {
-          position: "absolute",
-          inset: "20px",
-          border: "2px solid rgba(210, 181, 121, 0.38)",
-          borderRadius: "28px",
-          display: "flex",
-        },
-      }),
-      // Left gold-rimmed 3D scene card
+      renderSnowDotsOverlaySvg(),
+      // Left clean minimal invitation stack
       h(
         "div",
         {
           style: {
-            width: "360px",
-            height: "472px",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
+            justifyContent: "center",
+            width: "570px",
+            position: "relative",
+          },
+        },
+        // Cute brand wordmark + coral underline swoosh + accent rays
+        h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              marginBottom: "28px",
+            },
+          },
+          h(
+            "div",
+            {
+              style: {
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+              },
+            },
+            h(
+              "span",
+              {
+                style: {
+                  fontSize: "40px",
+                  fontWeight: 700,
+                  letterSpacing: "-0.01em",
+                  lineHeight: 1.05,
+                  color: "#fffdf9",
+                  display: "flex",
+                },
+              },
+              BRAND_MOTTO
+            ),
+            renderBrandWordmarkSwooshSvg()
+          ),
+          renderAccentRaysSvg()
+        ),
+        // Big playful two-line headline
+        h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              flexDirection: "column",
+              fontSize: "82px",
+              fontWeight: 700,
+              lineHeight: 1.04,
+              letterSpacing: "-0.02em",
+              color: "#ffffff",
+              marginBottom: "42px",
+            },
+          },
+          h("span", { style: { display: "flex" } }, ogCopy.line1),
+          h("span", { style: { display: "flex" } }, ogCopy.line2)
+        ),
+        // Coral pill CTA button
+        h(
+          "div",
+          {
+            style: {
+              display: "flex",
+              flexDirection: "row",
+              alignItems: "center",
+              backgroundColor: "#ef4655",
+              color: "#ffffff",
+              padding: "20px 38px",
+              borderRadius: "999px",
+              fontSize: "32px",
+              fontWeight: 700,
+              lineHeight: 1,
+              boxShadow: "0 12px 30px rgba(0, 0, 0, 0.28)",
+            },
+          },
+          h("span", { style: { display: "flex" } }, ogCopy.ctaLabel),
+          renderCtaArrowSvg()
+        ),
+        // Clean subtle domain below CTA (only shown when non-localhost URL is configured)
+        displayDomain
+          ? h(
+              "div",
+              {
+                style: {
+                  display: "flex",
+                  marginTop: "28px",
+                  fontSize: "26px",
+                  fontWeight: 500,
+                  letterSpacing: "0.01em",
+                  color: "#b5d0c7",
+                },
+              },
+              displayDomain
+            )
+          : null
+      ),
+      // Right seamless hero illustration
+      h(
+        "div",
+        {
+          style: {
+            width: "540px",
+            height: "560px",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            borderRadius: "28px",
-            padding: "10px",
-            backgroundColor: "rgba(255, 255, 255, 0.06)",
-            border: "2.5px solid rgba(228, 202, 144, 0.65)",
-            boxShadow: "0 20px 50px rgba(0, 0, 0, 0.42)",
+            position: "relative",
           },
         },
-        leftCardContent
-      ),
-      // Right content panel
-      h(
-        "div",
-        {
-          style: {
-            width: "676px",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "center",
-            gap: "20px",
-            paddingLeft: "20px",
-          },
-        },
-        // Eyebrow line
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              fontSize: "21px",
-              fontWeight: 700,
-              letterSpacing: "0.14em",
-              color: "#e4ca90",
-            },
-          },
-          renderSparkleStarSvg(),
-          h(
-            "span",
-            { style: { display: "flex" } },
-            `${BRAND_MOTTO.toUpperCase()} · ${MEMORY_YEAR} -> ${WISH_YEAR}`
-          )
-        ),
-        // Headline
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              fontSize: headlineFontSize,
-              fontWeight: 800,
-              lineHeight: 1.12,
-              color: "#f5f8f4",
-            },
-          },
-          headline
-        ),
-        // Supporting copy
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              fontSize: "24px",
-              lineHeight: 1.42,
-              color: "#c6dad3",
-            },
-          },
-          subline
-        ),
-        // Bottom row: CTA pills + cute inline gift emblem
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginTop: "10px",
-            },
-          },
-          h(
-            "div",
-            {
-              style: {
-                display: "flex",
-                alignItems: "center",
-                gap: "12px",
-              },
-            },
-            h(
-              "div",
-              {
-                style: {
-                  backgroundColor: "#c74449",
-                  color: "#ffffff",
-                  padding: "13px 26px",
-                  borderRadius: "999px",
-                  fontSize: "22px",
-                  fontWeight: 700,
-                  display: "flex",
-                  alignItems: "center",
-                },
-              },
-              ctaLabel
-            ),
-            h(
-              "div",
-              {
-                style: {
-                  border: "1.5px solid rgba(228, 202, 144, 0.55)",
-                  color: "#f3dfb1",
-                  padding: "12px 20px",
-                  borderRadius: "999px",
-                  fontSize: "19px",
-                  fontWeight: 600,
-                  display: "flex",
-                  alignItems: "center",
-                },
-              },
-              badgeLabel
-            )
-          ),
-          h(
-            "div",
-            {
-              style: {
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: "80px",
-                height: "80px",
-                borderRadius: "22px",
-                backgroundColor: "rgba(255, 255, 255, 0.07)",
-                border: "1.5px solid rgba(228, 202, 144, 0.45)",
-              },
-            },
-            renderInlineGiftSvg(56, 60)
-          )
-        )
+        heroArt
       )
     ),
     {
       width: 1200,
       height: 630,
+      ...(fonts.length > 0 ? { fonts } : {}),
     }
   );
 
@@ -803,7 +1028,7 @@ async function compressShareImageResponse(
   try {
     const rawBuffer = Buffer.from(await rawResponse.arrayBuffer());
     const optimizedPng = await sharp(rawBuffer)
-      .png({ palette: true, quality: 82, compressionLevel: 9, effort: 3 })
+      .png({ palette: true, quality: 90, dither: 1.0, compressionLevel: 9, effort: 5 })
       .toBuffer();
 
     return new Response(new Uint8Array(optimizedPng), {

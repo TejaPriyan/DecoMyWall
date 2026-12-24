@@ -10,6 +10,16 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  outputFileTracingIncludes: {
+    "/*opengraph-image*": [
+      "./public/assets/cute/og-*.png",
+      "./node_modules/@fontsource/fredoka/files/fredoka-latin-*-normal.woff",
+    ],
+    "/*twitter-image*": [
+      "./public/assets/cute/og-*.png",
+      "./node_modules/@fontsource/fredoka/files/fredoka-latin-*-normal.woff",
+    ],
+  },
   async headers() {
     return [
       {
