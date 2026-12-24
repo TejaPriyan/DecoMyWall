@@ -41,7 +41,12 @@ import {
 } from '@/components/ui';
 import { KeepsakePosterView } from '@/components/poster';
 import dynamic from 'next/dynamic';
-import { getOrnamentMeta, MEMORY_YEAR, WISH_YEAR } from '@/config/brand';
+import {
+  getOrnamentMeta,
+  isFloorGiftVariant,
+  MEMORY_YEAR,
+  WISH_YEAR,
+} from '@/config/brand';
 import {
   getSceneStageTitle,
   getWallAtmosphere,
@@ -61,7 +66,11 @@ import type {
   WallViewMode,
 } from '@/types/yearwoven';
 import { AccessibleListView } from './AccessibleListView';
-import { CuteWallStage, GIFTS_PER_STAGE_PAGE } from './CuteWallStage';
+import {
+  CuteWallStage,
+  FLOOR_GIFTS_PER_STAGE_PAGE,
+  GIFTS_PER_STAGE_PAGE,
+} from './CuteWallStage';
 import { DemoGiftModal } from './DemoGiftModal';
 import { GiftReplyStoryModal } from './GiftReplyStoryModal';
 import { GiftUnwrapModal } from './GiftUnwrapModal';
@@ -523,31 +532,54 @@ export function WallExperience({
     [contributions, filters]
   );
 
+  const { hangingContributions, floorContributions } = React.useMemo(() => {
+    const hang: PublicContributionDTO[] = [];
+    const floor: PublicContributionDTO[] = [];
+    for (const item of filteredContributions) {
+      if (isFloorGiftVariant(item.ornament_variant)) {
+        floor.push(item);
+      } else {
+        hang.push(item);
+      }
+    }
+    return { hangingContributions: hang, floorContributions: floor };
+  }, [filteredContributions]);
+
   const totalPages = Math.max(
     1,
-    Math.ceil(filteredContributions.length / GIFTS_PER_STAGE_PAGE)
+    Math.ceil(hangingContributions.length / GIFTS_PER_STAGE_PAGE),
+    Math.ceil(floorContributions.length / FLOOR_GIFTS_PER_STAGE_PAGE)
   );
   const safePage = Math.max(0, Math.min(stagePage, totalPages - 1));
 
+  const mapToSceneGift = React.useCallback((gift: PublicContributionDTO): SceneGiftItem => {
+    const meta = getOrnamentMeta(gift.ornament_variant);
+    const fullAuthor = getContributorLabel(gift);
+    return {
+      id: gift.id,
+      label: getShortSenderTag(gift),
+      ariaLabel: gift.is_sealed
+        ? `${meta.label} from ${fullAuthor}, wrapped secret gift. Tap for details.`
+        : `Unwrap ${meta.label} from ${fullAuthor}`,
+      ornamentVariant: gift.ornament_variant,
+      isSealed: Boolean(gift.is_sealed),
+      isShining: Boolean(meta.isShining),
+    };
+  }, []);
+
   const pageThreeGifts = React.useMemo<SceneGiftItem[]>(() => {
     const start = safePage * GIFTS_PER_STAGE_PAGE;
-    return filteredContributions
+    return hangingContributions
       .slice(start, start + GIFTS_PER_STAGE_PAGE)
-      .map((gift) => {
-        const meta = getOrnamentMeta(gift.ornament_variant);
-        const fullAuthor = getContributorLabel(gift);
-        return {
-          id: gift.id,
-          label: getShortSenderTag(gift),
-          ariaLabel: gift.is_sealed
-            ? `${meta.label} from ${fullAuthor}, wrapped secret gift. Tap for details.`
-            : `Unwrap ${meta.label} from ${fullAuthor}`,
-          ornamentVariant: gift.ornament_variant,
-          isSealed: Boolean(gift.is_sealed),
-          isShining: Boolean(meta.isShining),
-        };
-      });
-  }, [filteredContributions, safePage]);
+      .map(mapToSceneGift);
+  }, [hangingContributions, safePage, mapToSceneGift]);
+
+  const pageThreeFloorGifts = React.useMemo<SceneGiftItem[]>(() => {
+    const start = safePage * FLOOR_GIFTS_PER_STAGE_PAGE;
+    return floorContributions
+      .slice(start, start + FLOOR_GIFTS_PER_STAGE_PAGE)
+      .map(mapToSceneGift);
+  }, [floorContributions, safePage, mapToSceneGift]);
 
   React.useEffect(() => {
     if (stagePage > totalPages - 1) {
@@ -1054,6 +1086,7 @@ export function WallExperience({
                   hideTopControls
                   recipientName={wall.recipient_display_name}
                   gifts={pageThreeGifts}
+                  floorGifts={pageThreeFloorGifts}
                   selectedId={selectedGiftId}
                   totalPages={totalPages}
                   currentPage={safePage}
@@ -1703,14 +1736,16 @@ export function WallExperience({
             open={demoModalOpen}
             recipientName={wall.recipient_display_name}
             wallId={wall.id}
+            layoutKey={sceneLayout}
             onClose={() => setDemoModalOpen(false)}
             onAddGift={(newGift) => {
               setDemoGifts((prev) => [newGift, ...prev]);
               setStagePage(0);
               setSampleMode('owner');
-              setDemoToast(
-                "Your free shining gift is now hanging on Page 1 of Maya's wall! Tap it to unwrap on your chosen stationery paper, or create your own wall to save for real."
-              );
+              const placedCopy = isFloorGiftVariant(newGift.ornament_variant)
+                ? `Your wrapped gift box is now placed under ${getSceneStageTitle(wall.recipient_display_name, sceneLayout)}! Tap it to unwrap on your chosen stationery paper, or create your own wall to save for real.`
+                : `Your free shining gift is now hanging on ${getSceneStageTitle(wall.recipient_display_name, sceneLayout)}! Tap it to unwrap on your chosen stationery paper, or create your own wall to save for real.`;
+              setDemoToast(placedCopy);
             }}
           />
 

@@ -372,6 +372,23 @@ export class SupabaseWallRepository implements WallRepository {
       .select("*")
       .single();
 
+    if (
+      error &&
+      error.code === "23514" &&
+      error.message.includes("contributions_ornament_variant_check") &&
+      input.ornament_variant !== "ribbon-gift-box"
+    ) {
+      // Zero-downtime fallback if live Supabase has not yet applied migration 0007
+      const retry = await this.db
+        .from("contributions")
+        .insert({ ...input, ornament_variant: "ribbon-gift-box" })
+        .select("*")
+        .single();
+      if (!retry.error && retry.data) {
+        return retry.data as Contribution;
+      }
+    }
+
     if (error || !data) {
       throw new ServiceError(
         500,

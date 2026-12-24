@@ -41,11 +41,15 @@ import {
   DEFAULT_PLAN_PROMPT,
   DEFAULT_WISH_PROMPT,
   FIELD_LIMITS,
+  FLOOR_GIFT_VARIANTS,
   GIFTS_ONLY_CONSENT_NOTICE,
+  getFloorGiftRowTitle,
+  getGiftPlacementBadge,
   getLayoutMeta,
   getMessageFontMeta,
   getOrnamentMeta,
   getPaperStyleMeta,
+  isFloorGiftVariant,
   MAX_PHOTOS_PER_CONTRIBUTION,
   MAX_PHOTO_SIZE_BYTES,
   MEMORY_YEAR,
@@ -117,8 +121,15 @@ const EMPTY_DRAFT: DraftPayload = {
 const FREE_GIFT_PICKER_ROWS: ReadonlyArray<{
   id: string;
   title: string;
+  isFloorRow?: boolean;
   keys: readonly OrnamentVariant[];
 }> = [
+  {
+    id: 'under-scene-boxes',
+    title: 'Gift Boxes (Under the Scene)',
+    isFloorRow: true,
+    keys: FLOOR_GIFT_VARIANTS,
+  },
   {
     id: 'shining',
     title: 'Shining Plushies & Jewels',
@@ -131,7 +142,6 @@ const FREE_GIFT_PICKER_ROWS: ReadonlyArray<{
       'velvet-choco-box',
       'plush-teddy',
       'snowglobe',
-      'ribbon-gift-box',
     ],
   },
   {
@@ -1382,6 +1392,17 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
                   <SparkIcon size={10} />
                   <span>100% FREE</span>
                 </span>
+                <span
+                  className={[
+                    'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[0.65rem] font-semibold',
+                    isFloorGiftVariant(ornamentVariant)
+                      ? 'border-[#f09bb4]/60 bg-[#f09bb4]/20 text-[#ffe3ec]'
+                      : 'border-white/20 bg-white/10 text-[#dcebe6]',
+                  ].join(' ')}
+                >
+                  <GiftIcon size={10} />
+                  <span>{getGiftPlacementBadge(ornamentVariant, wall.layout_key)}</span>
+                </span>
               </div>
 
               <p className="text-xs text-[#c2d4cd] max-w-xs mx-auto leading-relaxed">
@@ -1389,48 +1410,53 @@ export function ContributeForm({ data, slug, onRefresh }: ContributeFormProps) {
               </p>
             </div>
 
-            {/* 3 Horizontal Scrollable Rows of Frosted Glass Tiles (ALL 26 FREE GIFTS) */}
+            {/* 4 Horizontal Scrollable Rows of Frosted Glass Tiles (ALL 32 FREE GIFTS) */}
             <div className="space-y-4">
-              {FREE_GIFT_PICKER_ROWS.map((row) => (
-                <section key={row.id} aria-label={row.title} className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 px-0.5">
-                    <h2 className="yw-font-display text-sm font-semibold text-[#f5f8f4]">
-                      {row.title}
-                    </h2>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#d2b579]/15 border border-[#d2b579]/40 px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-[#d2b579]">
-                      FREE
-                    </span>
-                  </div>
+              {FREE_GIFT_PICKER_ROWS.map((row) => {
+                const rowTitle = row.isFloorRow
+                  ? getFloorGiftRowTitle(wall.layout_key)
+                  : row.title;
+                return (
+                  <section key={row.id} aria-label={rowTitle} className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                      <h2 className="yw-font-display text-sm font-semibold text-[#f5f8f4]">
+                        {rowTitle}
+                      </h2>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#d2b579]/15 border border-[#d2b579]/40 px-2 py-0.5 text-[0.62rem] font-semibold uppercase tracking-[0.1em] text-[#d2b579]">
+                        {row.isFloorRow ? 'UNDER SCENE · FREE' : 'FREE'}
+                      </span>
+                    </div>
 
-                  <div className="flex gap-2.5 overflow-x-auto pb-2">
-                    {row.keys.map((key) => {
-                      const meta = getOrnamentMeta(key);
-                      const selected = ornamentVariant === key;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          aria-pressed={selected}
-                          data-selected={selected ? 'true' : 'false'}
-                          onClick={() => setOrnamentVariant(key)}
-                          className="yw-glass-tile shrink-0 w-[92px] flex flex-col items-center rounded-[18px] p-2.5 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
-                        >
-                          <CuteGiftCharm
-                            variant={key}
-                            size={52}
-                            shining={Boolean(meta.isShining)}
-                            selected={selected}
-                            animated={selected}
-                          />
-                          <span className="mt-1.5 text-[0.68rem] font-semibold text-[#f5f8f4] leading-tight line-clamp-2">
-                            {meta.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
+                    <div className="flex gap-2.5 overflow-x-auto pb-2">
+                      {row.keys.map((key) => {
+                        const meta = getOrnamentMeta(key);
+                        const selected = ornamentVariant === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            aria-pressed={selected}
+                            data-selected={selected ? 'true' : 'false'}
+                            onClick={() => setOrnamentVariant(key)}
+                            className="yw-glass-tile shrink-0 w-[92px] flex flex-col items-center rounded-[18px] p-2.5 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+                          >
+                            <CuteGiftCharm
+                              variant={key}
+                              size={52}
+                              shining={Boolean(meta.isShining)}
+                              selected={selected}
+                              animated={selected}
+                            />
+                            <span className="mt-1.5 text-[0.68rem] font-semibold text-[#f5f8f4] leading-tight line-clamp-2">
+                              {meta.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
             </div>
           </div>
         ) : (

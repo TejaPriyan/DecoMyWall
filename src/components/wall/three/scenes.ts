@@ -96,6 +96,7 @@ export interface DioramaMoodMaterials {
 
 export interface BuiltDioramas {
   scenes: Record<LayoutKey, THREE.Group>;
+  staticFloorProps: Record<LayoutKey, THREE.Group>;
   outdoor: THREE.Group;
   snowPoints: THREE.Points;
   snowPositions: Float32Array;
@@ -115,26 +116,26 @@ export interface SceneCameraFit {
 
 export const SCENE_CAMERA_FITS: Record<LayoutKey, SceneCameraFit> = {
   memory_wall: {
-    targetY: 1.9,
-    width: 4.05,
-    height: 5.05,
-    defaultPitch: 0.04,
+    targetY: 1.56,
+    width: 4.18,
+    height: 5.55,
+    defaultPitch: 0.06,
     minYaw: -0.68,
     maxYaw: 0.68,
   },
   wish_tree: {
-    targetY: 1.88,
-    width: 3.7,
-    height: 5.2,
+    targetY: 1.78,
+    width: 3.78,
+    height: 5.38,
     defaultPitch: 0.14,
     minYaw: -Infinity,
     maxYaw: Infinity,
   },
   constellation: {
-    targetY: 1.38,
-    width: 5.05,
-    height: 4.65,
-    defaultPitch: 0.16,
+    targetY: 1.18,
+    width: 5.1,
+    height: 5.18,
+    defaultPitch: 0.18,
     minYaw: -Infinity,
     maxYaw: Infinity,
   },
@@ -145,6 +146,39 @@ export interface HangSlot {
   y: number;
   z: number;
 }
+
+export interface FloorSlot {
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+  scale: number;
+}
+
+/**
+ * Four curated grounded floor slots per diorama placed cleanly beneath the Wish Tree,
+ * along the Cozy Fairy Wall wooden shelf table, and in the snowy front yard of the Cozy Gift House.
+ */
+export const THREE_FLOOR_SLOTS: Record<LayoutKey, readonly FloorSlot[]> = {
+  wish_tree: [
+    { x: -1.14, y: -0.04, z: 0.78, rotY: 0.28, scale: 1.02 },
+    { x: -0.44, y: -0.05, z: 1.28, rotY: 0.12, scale: 0.96 },
+    { x: 0.44, y: -0.05, z: 1.28, rotY: -0.14, scale: 0.96 },
+    { x: 1.14, y: -0.04, z: 0.78, rotY: -0.3, scale: 1.02 },
+  ],
+  memory_wall: [
+    { x: -1.18, y: -0.46, z: 0.86, rotY: 0.18, scale: 0.98 },
+    { x: -0.39, y: -0.46, z: 0.94, rotY: 0.06, scale: 0.94 },
+    { x: 0.39, y: -0.46, z: 0.94, rotY: -0.08, scale: 0.94 },
+    { x: 1.18, y: -0.46, z: 0.86, rotY: -0.2, scale: 0.98 },
+  ],
+  constellation: [
+    { x: -1.38, y: -0.32, z: 2.46, rotY: 0.22, scale: 0.96 },
+    { x: -0.48, y: -0.34, z: 2.58, rotY: 0.08, scale: 0.92 },
+    { x: 0.48, y: -0.34, z: 2.58, rotY: -0.08, scale: 0.92 },
+    { x: 1.38, y: -0.32, z: 2.46, rotY: -0.22, scale: 0.96 },
+  ],
+};
 
 export const THREE_HANG_SLOTS: Record<LayoutKey, readonly HangSlot[]> = {
   memory_wall: Array.from({ length: 12 }, (_, i) => {
@@ -201,6 +235,9 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
   const wallGroup = kit.group(scene);
   const treeGroup = kit.group(scene);
   const houseGroup = kit.group(scene);
+  const treeStaticFloor = kit.group(treeGroup);
+  const wallStaticFloor = kit.group(wallGroup);
+  const houseStaticFloor = kit.group(houseGroup);
 
   // --- 1. WISH TREE ---
   const treeCoreMat = kit.makeMat(0x26543d, {
@@ -262,9 +299,9 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
     const r = 1.35 - f * 1.08;
     kit.ball(treeGroup, shinyBaubles[i % 4], Math.cos(q) * r, 1 + f * 2.1, Math.sin(q) * r, 0.068);
   }
-  addFloorGift(kit, treeGroup, -0.95, -0.04, 0.6, 1, 0xc6444b, 0xf2d08a);
-  addFloorGift(kit, treeGroup, 0.95, -0.04, 0.55, 0.85, 0x2f6d5c, 0xf6efe2);
-  addFloorGift(kit, treeGroup, 0.45, -0.04, 1.05, 0.65, 0xe89ab5, 0xfff3d6);
+  addFloorGift(kit, treeStaticFloor, -0.95, -0.04, 0.6, 1, 0xc6444b, 0xf2d08a);
+  addFloorGift(kit, treeStaticFloor, 0.95, -0.04, 0.55, 0.85, 0x2f6d5c, 0xf6efe2);
+  addFloorGift(kit, treeStaticFloor, 0.45, -0.04, 1.05, 0.65, 0xe89ab5, 0xfff3d6);
   addFloorGift(kit, treeGroup, -0.35, -0.04, -1.1, 0.9, 0x4f6fb5, 0xf2d08a);
 
   // --- 2. COZY GIFT HOUSE ---
@@ -470,6 +507,10 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
   addPine(kit, houseGroup, -1.3, -1.7, 0.55, false);
   addPine(kit, houseGroup, 1.25, -1.8, 0.62, false);
 
+  // Subtle decorative presents in House yard when no user floor gifts are on the page
+  addFloorGift(kit, houseStaticFloor, -1.05, -0.18, 2.1, 0.82, 0xc6444b, 0xf2d08a);
+  addFloorGift(kit, houseStaticFloor, 0.98, -0.18, 2.1, 0.76, 0x2f6d5c, 0xf6efe2);
+
   // --- 3. COZY FAIRY WALL ---
   const wallpaperMat = kit.makeMat(0xffffff, { map: kit.textures.wallpaper, roughness: 0.9 });
   kit.add(wallGroup, kit.trackGeo(new THREE.PlaneGeometry(22, 20)), wallpaperMat, 0, 2, -0.34, false);
@@ -560,22 +601,22 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
 
   // Wooden shelf table with gifts, cocoa mug, glowing candles
   const woodMat = kit.makeMat(0xffffff, { map: kit.textures.wood, roughness: 0.78 });
-  kit.box(wallGroup, woodMat, 0, -0.85, 0.5, 14, 0.25, 1.9);
-  addFloorGift(kit, wallGroup, -1.35, -0.72, 0.7, 1.15, 0xc6444b, 0xf2d08a);
-  addFloorGift(kit, wallGroup, -0.7, -0.72, 0.9, 0.72, 0xe89ab5, 0xfff3d6);
-  kit.cyl(wallGroup, 0xf4ece0, 0.75, -0.5, 0.8, 0.18, 0.16, 0.44, 16);
+  kit.box(wallGroup, woodMat, 0, -0.59, 0.5, 14, 0.25, 1.9);
+  addFloorGift(kit, wallStaticFloor, -1.25, -0.46, 0.76, 1.02, 0xc6444b, 0xf2d08a);
+  addFloorGift(kit, wallStaticFloor, -0.58, -0.46, 0.92, 0.72, 0xe89ab5, 0xfff3d6);
+  kit.cyl(wallStaticFloor, 0xf4ece0, 0.75, -0.24, 0.8, 0.18, 0.16, 0.44, 16);
   const mugHandle = kit.trackGeo(new THREE.TorusGeometry(0.11, 0.035, 8, 18));
-  kit.add(wallGroup, mugHandle, 0xf4ece0, 0.95, -0.5, 0.8, false);
-  kit.cyl(wallGroup, 0x6b3f28, 0.75, -0.275, 0.8, 0.15, 0.15, 0.012, 14);
+  kit.add(wallStaticFloor, mugHandle, 0xf4ece0, 0.95, -0.24, 0.8, false);
+  kit.cyl(wallStaticFloor, 0x6b3f28, 0.75, -0.015, 0.8, 0.15, 0.15, 0.012, 14);
   for (const d of [-1, 1] as const) {
-    kit.ball(wallGroup, 0xffffff, 0.75 + d * 0.05, -0.26, 0.8, 0.05, 0.035, 0.05);
+    kit.ball(wallStaticFloor, 0xffffff, 0.75 + d * 0.05, 0, 0.8, 0.05, 0.035, 0.05);
   }
-  for (const x of [1.3, 1.58] as const) {
-    kit.cyl(wallGroup, 0xf6e7c8, x, -0.48, 0.55, 0.09, 0.09, 0.48, 14);
-    const flame = kit.ball(wallGroup, kit.bulbMat, x, -0.17, 0.55, 0.03, 0.07, 0.03, kit.lowBallGeo);
+  for (const x of [1.62, 1.88] as const) {
+    kit.cyl(wallGroup, 0xf6e7c8, x, -0.22, 0.52, 0.085, 0.085, 0.48, 14);
+    const flame = kit.ball(wallGroup, kit.bulbMat, x, 0.09, 0.52, 0.03, 0.07, 0.03, kit.lowBallGeo);
     flame.castShadow = false;
     const s = new THREE.Sprite(kit.glowMat);
-    s.position.set(x, -0.16, 0.56);
+    s.position.set(x, 0.1, 0.53);
     s.scale.setScalar(0.28);
     s.userData.phase = x * 9;
     wallGroup.add(s);
@@ -757,6 +798,11 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
       memory_wall: wallGroup,
       wish_tree: treeGroup,
       constellation: houseGroup,
+    },
+    staticFloorProps: {
+      memory_wall: wallStaticFloor,
+      wish_tree: treeStaticFloor,
+      constellation: houseStaticFloor,
     },
     outdoor,
     snowPoints,

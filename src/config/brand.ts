@@ -2,6 +2,7 @@ import type {
   AllowedImageMimeType,
   CoverKey,
   GiftCategory,
+  GiftPlacement,
   LayoutKey,
   MessageFontKey,
   OrnamentVariant,
@@ -20,7 +21,7 @@ export const WISH_YEAR = 2027;
 export const OG_IMAGE_VERSION = "2";
 
 export const SITE_DESCRIPTION =
-  "Deco your 2026 Cozy Fairy Wall, Wish Tree, or Cozy Gift House with friends — hang 26 free shining gifts, chocolates, plushies, and secret 2027 wishes.";
+  "Deco your 2026 Cozy Fairy Wall, Wish Tree, or Cozy Gift House with friends — hang 32 free shining gifts, under-tree gift boxes, chocolates, plushies, and secret 2027 wishes.";
 
 export const CONTRIBUTION_CONSENT_NOTICE =
   "Your contribution will be visible to people who have access to this wall once it is published. Only share text or photos you have permission to share.";
@@ -259,6 +260,7 @@ export interface OrnamentMeta {
   category: GiftCategory;
   description: string;
   accentColor: string;
+  placement?: GiftPlacement;
   isShining?: boolean;
   isFree: true;
 }
@@ -384,11 +386,72 @@ export const ORNAMENTS: readonly OrnamentMeta[] = [
     isFree: true,
   },
   {
-    key: "ribbon-gift-box",
-    label: "Ribbon Gift Box",
+    key: "crimson-gift-box",
+    label: "Ruby Ribbon Box",
     category: "gifts",
-    description: "Plump coral-pink present wrapped with a golden satin bow.",
+    description: "Classic festive crimson present box crowned with a lush golden satin bow and tag, placed right under the scene.",
+    accentColor: "#D8424D",
+    placement: "floor",
+    isShining: true,
+    isFree: true,
+  },
+  {
+    key: "emerald-gift-box",
+    label: "Emerald Pine Box",
+    category: "gifts",
+    description: "Tall evergreen gift box wrapped in ivory satin ribbon with a tiny winter holly sprig, placed right under the scene.",
+    accentColor: "#2F7A5F",
+    placement: "floor",
+    isShining: true,
+    isFree: true,
+  },
+  {
+    key: "blush-gift-box",
+    label: "Blush Polka Box",
+    category: "gifts",
+    description: "Soft pastel rose present dotted with pearl polka dots and a puffy champagne bow, placed right under the scene.",
+    accentColor: "#F09BB4",
+    placement: "floor",
+    isShining: true,
+    isFree: true,
+  },
+  {
+    key: "starlight-gift-box",
+    label: "Starlight Night Box",
+    category: "gifts",
+    description: "Midnight sapphire gift box sprinkled with gold stars and topped with a star bow, placed right under the scene.",
+    accentColor: "#3B5EA8",
+    placement: "floor",
+    isShining: true,
+    isFree: true,
+  },
+  {
+    key: "honey-gift-box",
+    label: "Golden Stripe Box",
+    category: "gifts",
+    description: "Warm honey-gold striped keepsake box tied with a bright berry-red satin bow, placed right under the scene.",
+    accentColor: "#E9B44C",
+    placement: "floor",
+    isShining: true,
+    isFree: true,
+  },
+  {
+    key: "lavender-gift-box",
+    label: "Lilac Hatbox Gift",
+    category: "gifts",
+    description: "Round lavender keepsake hatbox wrapped with silver-gold silk ribbon and a tiny heart tag, placed right under the scene.",
+    accentColor: "#9D8CE0",
+    placement: "floor",
+    isShining: true,
+    isFree: true,
+  },
+  {
+    key: "ribbon-gift-box",
+    label: "Coral Bow Present",
+    category: "gifts",
+    description: "Plump coral-pink present wrapped with a golden satin bow, placed right under the scene.",
     accentColor: "#E56B70",
+    placement: "floor",
     isShining: true,
     isFree: true,
   },
@@ -696,6 +759,44 @@ export function getOrnamentMeta(key: OrnamentVariant | string | null | undefined
     ORNAMENTS.find((o) => o.key === "ribbon-gift-box") ??
     ORNAMENTS[0]
   );
+}
+
+export const FLOOR_GIFT_VARIANTS: readonly OrnamentVariant[] = ORNAMENTS.filter(
+  (o) => o.placement === "floor"
+).map((o) => o.key);
+
+const FLOOR_GIFT_SET = new Set<string>(FLOOR_GIFT_VARIANTS);
+
+export function isFloorGiftVariant(
+  key: OrnamentVariant | string | null | undefined
+): boolean {
+  return Boolean(key && FLOOR_GIFT_SET.has(key));
+}
+
+export function getGiftPlacement(
+  key: OrnamentVariant | string | null | undefined
+): GiftPlacement {
+  return isFloorGiftVariant(key) ? "floor" : "hang";
+}
+
+export function getGiftPlacementBadge(
+  key: OrnamentVariant | string | null | undefined,
+  layoutKey: LayoutKey
+): string {
+  const isFloor = isFloorGiftVariant(key);
+  if (layoutKey === "wish_tree") {
+    return isFloor ? "Places under the tree" : "Hangs on the tree";
+  }
+  if (layoutKey === "memory_wall") {
+    return isFloor ? "Places under the wall" : "Hangs on the wall";
+  }
+  return isFloor ? "Places by the house" : "Hangs on the house";
+}
+
+export function getFloorGiftRowTitle(layoutKey: LayoutKey): string {
+  if (layoutKey === "wish_tree") return "Gift Boxes (Under the Tree)";
+  if (layoutKey === "memory_wall") return "Gift Boxes (Under the Wall)";
+  return "Gift Boxes (By the House)";
 }
 
 export function getMessageFontMeta(

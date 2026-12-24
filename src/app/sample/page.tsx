@@ -17,7 +17,7 @@ import {
 } from "@/lib/seo/metadata";
 
 const SAMPLE_TITLE = `Maya's ${MEMORY_YEAR} Sample Wall`;
-const SAMPLE_DESCRIPTION = `Play with an interactive fictional ${BRAND_NAME} (${BRAND_MOTTO}) Cozy Fairy Wall, 2026 Wish Tree, and Cozy Gift House with 14 free shining gifts, 5 cute fonts, 5 stationery papers, and Secret Notes mode (${MEMORY_YEAR} to ${WISH_YEAR}).`;
+const SAMPLE_DESCRIPTION = `Play with an interactive fictional ${BRAND_NAME} (${BRAND_MOTTO}) Cozy Fairy Wall, 2026 Wish Tree, and Cozy Gift House with 17 free shining gifts, under-tree gift boxes, 5 cute fonts, 5 stationery papers, and Secret Notes mode (${MEMORY_YEAR} to ${WISH_YEAR}).`;
 
 export const metadata: Metadata = {
   title: SAMPLE_TITLE,

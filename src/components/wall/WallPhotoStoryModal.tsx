@@ -11,6 +11,7 @@ import {
   SparkIcon,
   TreeIcon,
   WallGridIcon,
+  SCENE_FLOOR_GIFT_SLOTS,
   SCENE_GIFT_SLOTS,
   SCENE_IMAGE_MAP,
   SCENE_TOPPER_POSITION,
@@ -21,6 +22,7 @@ import {
   BRAND_NAME,
   getOrnamentMeta,
   getSceneShareLabel,
+  isFloorGiftVariant,
   MEMORY_YEAR,
   WISH_YEAR,
 } from '@/config/brand';
@@ -34,7 +36,7 @@ import type {
   PublicContributionDTO,
   TopperKey,
 } from '@/types/yearwoven';
-import { GIFTS_PER_STAGE_PAGE } from './CuteWallStage';
+import { FLOOR_GIFTS_PER_STAGE_PAGE, GIFTS_PER_STAGE_PAGE } from './CuteWallStage';
 import { InstagramStoryGuide } from './InstagramStorySharePanel';
 import { buildWallAbsoluteUrl, getShortSenderTag } from './wall-utils';
 
@@ -399,37 +401,52 @@ async function renderWallPhotoStoryCanvas(params: {
     ctx.restore();
   }
 
-  // Draw up to 12 REAL hanging gift charms at exact calibrated SCENE_GIFT_SLOTS
+  // Draw up to 12 hanging gift charms + up to 4 grounded under-scene gift boxes
   const slots = SCENE_GIFT_SLOTS[params.layoutKey] ?? SCENE_GIFT_SLOTS.wish_tree;
-  const charmSize = Math.round(stageW * 0.145); // ~99px crisp charm
+  const floorSlots =
+    SCENE_FLOOR_GIFT_SLOTS[params.layoutKey] ?? SCENE_FLOOR_GIFT_SLOTS.wish_tree;
+  const charmSize = Math.round(stageW * 0.145); // ~99px crisp hanging charm
+  const floorBoxSize = Math.round(stageW * 0.165); // ~113px plump grounded gift box
+
+  let hangCursor = 0;
+  let floorCursor = 0;
 
   for (let idx = 0; idx < params.pageGifts.length; idx += 1) {
     const gift = params.pageGifts[idx];
-    const slot = slots[idx] ?? slots[idx % slots.length];
+    const isFloor = isFloorGiftVariant(gift.ornament_variant);
+    const slot = isFloor
+      ? floorSlots[floorCursor % floorSlots.length]
+      : slots[hangCursor % slots.length];
+    if (isFloor) floorCursor += 1;
+    else hangCursor += 1;
+
     const img = charmImgs[idx];
+    const drawSize = isFloor ? floorBoxSize : charmSize;
     const gx = stageX + (slot.x / 100) * stageW;
     const gy = stageY + (slot.y / 100) * stageH;
 
     ctx.save();
     ctx.translate(gx, gy);
-    ctx.rotate((slot.tilt * Math.PI) / 180);
 
     if (img) {
       ctx.save();
+      if (!isFloor && slot.tilt) {
+        ctx.rotate((slot.tilt * Math.PI) / 180);
+      }
       ctx.shadowColor = 'rgba(4, 15, 13, 0.42)';
       ctx.shadowBlur = 14;
       ctx.shadowOffsetY = 8;
       ctx.drawImage(
         img,
-        -charmSize / 2,
-        -charmSize / 2 - 8,
-        charmSize,
-        charmSize
+        -drawSize / 2,
+        -drawSize / 2 - 8,
+        drawSize,
+        drawSize
       );
       ctx.restore();
     }
 
-    // Frosted sender name pill beneath charm (unless owner chose Hide friend names)
+    // Frosted sender name pill beneath charm (flat 0deg, unless owner chose Hide friend names)
     if (!params.hideFriendNames) {
       const tag = getShortSenderTag(gift);
       const safeTag = tag.length > 13 ? `${tag.slice(0, 12)}...` : tag;
@@ -437,10 +454,10 @@ async function renderWallPhotoStoryCanvas(params: {
       const tw = ctx.measureText(safeTag).width;
       const pw = Math.min(148, Math.max(58, tw + 26));
       const ph = 30;
-      const py = charmSize / 2 - 12;
+      const py = drawSize / 2 - 12;
 
-      ctx.fillStyle = 'rgba(11, 37, 34, 0.88)';
-      ctx.strokeStyle = 'rgba(228, 202, 144, 0.65)';
+      ctx.fillStyle = 'rgba(21, 35, 44, 0.9)';
+      ctx.strokeStyle = 'rgba(255, 248, 232, 0.42)';
       ctx.lineWidth = 1.8;
       drawRoundedRect(ctx, -pw / 2, py, pw, ph, 999);
       ctx.fill();
@@ -625,14 +642,38 @@ export function WallPhotoStoryModal({
     setLinkCopied(false);
   }, [open, layoutKey, initialPage, contributions.length]);
 
+  const { hangingGifts, floorGifts } = React.useMemo(() => {
+    const hang: PublicContributionDTO[] = [];
+    const floor: PublicContributionDTO[] = [];
+    for (const item of contributions) {
+      if (isFloorGiftVariant(item.ornament_variant)) {
+        floor.push(item);
+      } else {
+        hang.push(item);
+      }
+    }
+    return { hangingGifts: hang, floorGifts: floor };
+  }, [contributions]);
+
   const totalGifts = contributions.length;
-  const totalPages = Math.max(1, Math.ceil(totalGifts / GIFTS_PER_STAGE_PAGE));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(hangingGifts.length / GIFTS_PER_STAGE_PAGE),
+    Math.ceil(floorGifts.length / FLOOR_GIFTS_PER_STAGE_PAGE)
+  );
   const safePage = Math.max(0, Math.min(page, totalPages - 1));
 
   const pageGifts = React.useMemo(() => {
-    const start = safePage * GIFTS_PER_STAGE_PAGE;
-    return contributions.slice(start, start + GIFTS_PER_STAGE_PAGE);
-  }, [contributions, safePage]);
+    const hangSlice = hangingGifts.slice(
+      safePage * GIFTS_PER_STAGE_PAGE,
+      (safePage + 1) * GIFTS_PER_STAGE_PAGE
+    );
+    const floorSlice = floorGifts.slice(
+      safePage * FLOOR_GIFTS_PER_STAGE_PAGE,
+      (safePage + 1) * FLOOR_GIFTS_PER_STAGE_PAGE
+    );
+    return [...hangSlice, ...floorSlice];
+  }, [hangingGifts, floorGifts, safePage]);
 
   const presets = React.useMemo(
     () => buildWallPhotoStoryPresets(totalGifts, selectedLayout),

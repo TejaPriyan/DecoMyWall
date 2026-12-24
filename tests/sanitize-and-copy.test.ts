@@ -82,7 +82,7 @@ describe("Sanitization, Brand Copy Templates, and Search Engine Exclusion", () =
     expect(CONTRIBUTION_CONSENT_NOTICE).toBe(
       "Your contribution will be visible to people who have access to this wall once it is published. Only share text or photos you have permission to share."
     );
-    expect(ORNAMENTS).toHaveLength(26);
+    expect(ORNAMENTS).toHaveLength(32);
     expect(ORNAMENTS.every((o) => o.isFree === true)).toBe(true);
     expect(TOPPERS).toHaveLength(6);
 

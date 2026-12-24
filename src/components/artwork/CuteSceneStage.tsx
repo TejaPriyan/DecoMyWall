@@ -80,6 +80,32 @@ export const SCENE_GIFT_SLOTS: Record<SceneLayoutKey, readonly SceneGiftSlot[]> 
   ],
 } as const;
 
+/**
+ * Four calibrated grounded under-scene floor slots per 3:4 scene backdrop,
+ * placing wrapped gift boxes cleanly onto the Wish Tree snowbank, Cozy Wall lower ledge,
+ * and Cozy Gift House snowy front yard with 21%+ horizontal separation and zero pill overlaps.
+ */
+export const SCENE_FLOOR_GIFT_SLOTS: Record<SceneLayoutKey, readonly SceneGiftSlot[]> = {
+  wish_tree: [
+    { x: 17.5, y: 88, tilt: 0 },
+    { x: 39, y: 90, tilt: 0 },
+    { x: 61, y: 90, tilt: 0 },
+    { x: 82.5, y: 88, tilt: 0 },
+  ],
+  memory_wall: [
+    { x: 17.5, y: 88.5, tilt: 0 },
+    { x: 39.2, y: 89.5, tilt: 0 },
+    { x: 60.8, y: 89.5, tilt: 0 },
+    { x: 82.5, y: 88.5, tilt: 0 },
+  ],
+  constellation: [
+    { x: 17.5, y: 88.5, tilt: 0 },
+    { x: 39.2, y: 90, tilt: 0 },
+    { x: 60.8, y: 90, tilt: 0 },
+    { x: 82.5, y: 88.5, tilt: 0 },
+  ],
+} as const;
+
 export const SCENE_IMAGE_MAP: Record<SceneLayoutKey, string> = {
   wish_tree: '/assets/cute/wish-tree-3d.webp',
   memory_wall: '/assets/cute/cozy-wall-3d.webp',

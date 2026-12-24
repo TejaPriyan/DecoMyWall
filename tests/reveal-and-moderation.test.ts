@@ -579,11 +579,11 @@ describe("Reveal Gating, Moderation Modes, Open-When Notes, and DTO Redaction", 
     );
   });
 
-  it("validates and persists all 26 free cute/shining ornament charms, 5 message fonts, 5 stationery papers, and 6 free toppers", async () => {
+  it("validates and persists all 32 free cute/shining ornament charms and floor gift boxes, 5 message fonts, 5 stationery papers, and 6 free toppers", async () => {
     const { service } = createTestHarness();
     const nowMs = Date.parse("2026-12-27T10:00:00.000Z");
 
-    expect(ORNAMENT_VARIANTS).toHaveLength(26);
+    expect(ORNAMENT_VARIANTS).toHaveLength(32);
     expect(MESSAGE_FONT_KEYS).toHaveLength(5);
     expect(PAPER_STYLE_KEYS).toHaveLength(5);
     expect(TOPPER_KEYS).toHaveLength(6);
@@ -607,7 +607,7 @@ describe("Reveal Gating, Moderation Modes, Open-When Notes, and DTO Redaction", 
     }
     expect(createdToppers).toEqual([...TOPPER_KEYS]);
 
-    // Verify all 26 charms, 5 message fonts, and 5 stationery papers persist cleanly on contributions
+    // Verify all 32 charms & gift boxes, 5 message fonts, and 5 stationery papers persist cleanly on contributions
     const [charmWall] = await service.createWalls(
       creatorId,
       [
@@ -636,7 +636,7 @@ describe("Reveal Gating, Moderation Modes, Open-When Notes, and DTO Redaction", 
           consent_accepted: true,
         },
         {
-          // Use distinct IPs to avoid hitting contribution rate limit while testing all 26 charms
+          // Use distinct IPs to avoid hitting contribution rate limit while testing all 32 charms
           clientIp: `198.51.100.${100 + i}`,
           nowMs,
         }
@@ -651,7 +651,7 @@ describe("Reveal Gating, Moderation Modes, Open-When Notes, and DTO Redaction", 
       nowMs,
     });
     expect(loaded.wall.topper_key).toBe("snow-globe");
-    expect(loaded.contributions).toHaveLength(26);
+    expect(loaded.contributions).toHaveLength(32);
     expect(
       new Set(loaded.contributions.map((c) => c.ornament_variant))
     ).toEqual(new Set(ORNAMENT_VARIANTS));

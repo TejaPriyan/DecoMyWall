@@ -92,6 +92,7 @@ export {
 export {
   CuteSceneBackdrop,
   SCENE_GIFT_SLOTS,
+  SCENE_FLOOR_GIFT_SLOTS,
   SCENE_IMAGE_MAP,
   SCENE_TOPPER_POSITION,
   type SceneLayoutKey,

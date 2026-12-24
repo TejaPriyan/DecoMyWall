@@ -250,4 +250,27 @@ describe("SQL Migrations, RLS Policies, and Private Storage Setup", () => {
       );
     }
   });
+
+  it("includes migration 0007_floor_gift_boxes.sql expanding ornament variants to all 6 new under-scene gift boxes", () => {
+    const v7Path = path.resolve(
+      __dirname,
+      "../supabase/migrations/0007_floor_gift_boxes.sql"
+    );
+    expect(fs.existsSync(v7Path)).toBe(true);
+    const v7Sql = fs.readFileSync(v7Path, "utf8");
+    expect(v7Sql).toMatch(/contributions_ornament_variant_check/i);
+    for (const floorBox of [
+      "crimson-gift-box",
+      "emerald-gift-box",
+      "blush-gift-box",
+      "starlight-gift-box",
+      "honey-gift-box",
+      "lavender-gift-box",
+      "ribbon-gift-box",
+    ]) {
+      expect(v7Sql, `Missing floor box ${floorBox} in 0007 migration`).toContain(
+        `'${floorBox}'`
+      );
+    }
+  });
 });

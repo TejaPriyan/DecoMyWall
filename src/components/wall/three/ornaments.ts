@@ -223,12 +223,104 @@ const ORNAMENT_BUILDERS: Record<
   },
 
   'ribbon-gift-box': (kit, g) => {
-    kit.box(g, 0xd9414f, 0, -0.04, 0, 0.24, 0.2, 0.16);
-    kit.box(g, 0xe85865, 0, 0.075, 0, 0.27, 0.055, 0.19);
-    kit.box(g, kit.goldMat, 0, -0.025, 0, 0.045, 0.26, 0.195);
-    kit.box(g, kit.goldMat, 0, -0.04, 0, 0.25, 0.035, 0.17);
-    kit.bow(g, 0, 0.14, 0, kit.goldMat, 0.42);
-    addHeart(kit, g, 0xfff0f3, 0, -0.04, 0.1, 0.3);
+    kit.box(g, 0xe86b7a, 0, -0.02, 0, 0.28, 0.22, 0.24);
+    kit.box(g, 0xf58a99, 0, 0.105, 0, 0.31, 0.06, 0.27);
+    kit.box(g, kit.goldMat, 0, 0.005, 0, 0.055, 0.29, 0.28);
+    kit.box(g, kit.goldMat, 0, 0.005, 0, 0.32, 0.29, 0.055);
+    kit.bow(g, 0, 0.18, 0, kit.goldMat, 0.48);
+    addHeart(kit, g, 0xfff0f3, 0, -0.02, 0.145, 0.3);
+  },
+
+  'crimson-gift-box': (kit, g) => {
+    // Classic festive ruby-red cube with lush gold cross-ribbon, big bow & cream gift tag
+    kit.box(g, 0xc92c3b, 0, -0.02, 0, 0.3, 0.25, 0.28);
+    kit.box(g, 0xe1404e, 0, 0.12, 0, 0.34, 0.068, 0.32);
+    kit.box(g, kit.goldMat, 0, 0.005, 0, 0.06, 0.325, 0.33);
+    kit.box(g, kit.goldMat, 0, 0.005, 0, 0.35, 0.325, 0.06);
+    kit.bow(g, 0, 0.2, 0, kit.goldMat, 0.56);
+    // Dangling cream gift tag tucked on front right
+    const tag = kit.box(g, 0xfff5e4, 0.085, 0.02, 0.165, 0.075, 0.095, 0.014);
+    tag.rotation.z = -0.22;
+    kit.ball(g, 0xd8424d, 0.08, 0.052, 0.175, 0.011);
+  },
+
+  'emerald-gift-box': (kit, g) => {
+    // Tall pine-emerald rectangular box with ivory-cream satin ribbon & winter holly sprig
+    kit.box(g, 0x246b51, 0, -0.01, 0, 0.24, 0.31, 0.24);
+    kit.box(g, 0x358868, 0, 0.155, 0, 0.28, 0.065, 0.28);
+    const creamRibbon = 0xf7ecd4;
+    kit.box(g, creamRibbon, 0, 0.02, 0, 0.052, 0.385, 0.29);
+    kit.box(g, creamRibbon, 0, 0.02, 0, 0.29, 0.385, 0.052);
+    kit.bow(g, 0, 0.23, 0, creamRibbon, 0.5);
+    // Evergreen holly leaves + twin berries at knot
+    for (const d of [-1, 1] as const) {
+      const leaf = kit.ball(g, 0x2f875e, d * 0.055, 0.185, 0.145, 0.048, 0.024, 0.018);
+      leaf.rotation.z = -d * 0.45;
+    }
+    kit.ball(g, 0xe24250, -0.016, 0.18, 0.165, 0.02);
+    kit.ball(g, 0xe24250, 0.016, 0.18, 0.165, 0.02);
+    kit.ball(g, 0xf25b69, 0, 0.205, 0.165, 0.018);
+  },
+
+  'blush-gift-box': (kit, g) => {
+    // Wide pastel rose box with pearl polka dots & puffy champagne-gold bow
+    kit.box(g, 0xf097b2, 0, -0.04, 0, 0.34, 0.21, 0.26);
+    kit.box(g, 0xffb8ce, 0, 0.08, 0, 0.38, 0.062, 0.3);
+    const pearl = 0xfff8fa;
+    for (const [dx, dy] of [
+      [-0.11, -0.02],
+      [0.11, -0.02],
+      [-0.09, -0.1],
+      [0.09, -0.1],
+    ] as const) {
+      kit.ball(g, pearl, dx, dy, 0.135, 0.022, 0.022, 0.012);
+      kit.ball(g, pearl, dx, dy, -0.135, 0.022, 0.022, 0.012);
+    }
+    kit.box(g, kit.goldMat, 0, -0.015, 0, 0.054, 0.28, 0.31);
+    kit.box(g, kit.goldMat, 0, -0.015, 0, 0.39, 0.28, 0.054);
+    kit.bow(g, 0, 0.155, 0, kit.goldMat, 0.54);
+  },
+
+  'starlight-gift-box': (kit, g) => {
+    // Midnight sapphire starry gift box crowned with a shimmering golden star atop the bow
+    kit.box(g, 0x294685, 0, -0.02, 0, 0.29, 0.25, 0.27);
+    kit.box(g, 0x3f62ad, 0, 0.12, 0, 0.33, 0.064, 0.31);
+    kit.box(g, kit.goldMat, 0, 0.005, 0, 0.054, 0.32, 0.32);
+    kit.box(g, kit.goldMat, 0, 0.005, 0, 0.34, 0.32, 0.054);
+    kit.bow(g, 0, 0.19, 0, kit.goldMat, 0.48);
+    // Golden star topper + tiny star studs on box front
+    kit.add(g, kit.starGeo, kit.goldMat, 0, 0.23, 0.02, false).scale.setScalar(0.32);
+    for (const [sx, sy] of [
+      [-0.095, 0.025],
+      [0.095, -0.075],
+    ] as const) {
+      kit.add(g, kit.starGeo, kit.goldMat, sx, sy, 0.14, false).scale.setScalar(0.14);
+    }
+  },
+
+  'honey-gift-box': (kit, g) => {
+    // Warm honey-gold striped keepsake box tied with berry-crimson satin ribbon & bow
+    kit.box(g, 0xebb549, 0, -0.02, 0, 0.29, 0.25, 0.27);
+    for (const sx of [-0.1, 0.1] as const) {
+      kit.box(g, 0xfff4cc, sx, -0.02, 0, 0.036, 0.252, 0.276);
+    }
+    kit.box(g, 0xf7ca66, 0, 0.12, 0, 0.33, 0.064, 0.31);
+    const berryRibbon = 0xc93242;
+    kit.box(g, berryRibbon, 0, 0.005, 0, 0.058, 0.322, 0.32);
+    kit.box(g, berryRibbon, 0, 0.005, 0, 0.34, 0.322, 0.058);
+    kit.bow(g, 0, 0.2, 0, berryRibbon, 0.55);
+  },
+
+  'lavender-gift-box': (kit, g) => {
+    // Charming round cylindrical lavender hatbox gift with domed lid, silk ribbon & heart charm
+    kit.cyl(g, 0x9b88de, 0, -0.025, 0, 0.155, 0.15, 0.24, 22);
+    kit.cyl(g, 0xc0b2f5, 0, 0.115, 0, 0.175, 0.175, 0.075, 22);
+    const silkGold = 0xf4dca0;
+    kit.box(g, silkGold, 0, 0.005, 0, 0.052, 0.32, 0.355);
+    kit.box(g, silkGold, 0, 0.005, 0, 0.355, 0.32, 0.052);
+    kit.cyl(g, silkGold, 0, -0.03, 0, 0.158, 0.158, 0.045, 22);
+    kit.bow(g, 0, 0.195, 0, silkGold, 0.5);
+    addHeart(kit, g, 0xf284ac, 0, -0.03, 0.17, 0.3);
   },
 
   'plush-teddy': (kit, g) => {
@@ -335,6 +427,25 @@ export function buildOrnamentCharm(
 ): void {
   const builder = ORNAMENT_BUILDERS[variant] ?? ORNAMENT_BUILDERS['ribbon-gift-box'];
   builder(kit, target);
+}
+
+/**
+ * Builds a plump, grounded 3D wrapped present resting flush on y = 0 so it sits naturally
+ * under the Wish Tree, on the Cozy Wall wooden shelf, or in the Gift House snowdrift.
+ */
+export function buildFloorGiftBox(
+  kit: SceneKit,
+  variant: OrnamentVariant,
+  target: THREE.Group
+): void {
+  const inner = new THREE.Group();
+  const builder = ORNAMENT_BUILDERS[variant] ?? ORNAMENT_BUILDERS['crimson-gift-box'];
+  builder(kit, inner);
+  const scale = variant === 'emerald-gift-box' ? 1.32 : 1.38;
+  inner.scale.setScalar(scale);
+  // Lift inner origin so box bottom (approx -0.145 * scale) rests solidly at y = 0
+  inner.position.y = variant === 'emerald-gift-box' ? 0.22 : 0.2;
+  target.add(inner);
 }
 
 export function buildTopper(

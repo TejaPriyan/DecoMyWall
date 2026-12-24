@@ -6,20 +6,27 @@ import {
   ArrowRightIcon,
   CheckIcon,
   CuteGiftCharm,
+  GiftIcon,
   SparkIcon,
 } from '@/components/artwork';
 import { Alert, Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import {
+  FLOOR_GIFT_VARIANTS,
+  getFloorGiftRowTitle,
+  getGiftPlacementBadge,
   getMessageFontMeta,
   getOrnamentMeta,
   getPaperStyleMeta,
+  isFloorGiftVariant,
   MEMORY_YEAR,
   MESSAGE_FONTS,
   MONTHS,
+  ORNAMENTS,
   PAPER_STYLES,
   WISH_YEAR,
 } from '@/config/brand';
 import type {
+  LayoutKey,
   MessageFontKey,
   OrnamentVariant,
   PaperStyleKey,
@@ -31,6 +38,7 @@ export interface DemoGiftModalProps {
   open: boolean;
   recipientName: string;
   wallId: string;
+  layoutKey?: LayoutKey;
   onClose: () => void;
   onAddGift: (gift: PublicContributionDTO) => void;
 }
@@ -38,8 +46,15 @@ export interface DemoGiftModalProps {
 const DEMO_GIFT_GROUPS: ReadonlyArray<{
   id: string;
   title: string;
+  isFloorRow?: boolean;
   keys: readonly OrnamentVariant[];
 }> = [
+  {
+    id: 'under-scene-boxes',
+    title: 'Gift Boxes (Under the Scene)',
+    isFloorRow: true,
+    keys: FLOOR_GIFT_VARIANTS,
+  },
   {
     id: 'shining',
     title: 'Shining Plushies & Jewels',
@@ -52,7 +67,6 @@ const DEMO_GIFT_GROUPS: ReadonlyArray<{
       'velvet-choco-box',
       'plush-teddy',
       'snowglobe',
-      'ribbon-gift-box',
     ],
   },
   {
@@ -90,11 +104,12 @@ export function DemoGiftModal({
   open,
   recipientName,
   wallId,
+  layoutKey = 'wish_tree',
   onClose,
   onAddGift,
 }: DemoGiftModalProps) {
   const [step, setStep] = React.useState<1 | 2>(1);
-  const [ornament, setOrnament] = React.useState<OrnamentVariant>('crystal-bunny');
+  const [ornament, setOrnament] = React.useState<OrnamentVariant>('crimson-gift-box');
   const [font, setFont] = React.useState<MessageFontKey>('handwritten');
   const [paper, setPaper] = React.useState<PaperStyleKey>('strawberry-polka');
   const [nickname, setNickname] = React.useState('');
@@ -106,7 +121,7 @@ export function DemoGiftModal({
   React.useEffect(() => {
     if (open) {
       setStep(1);
-      setOrnament('crystal-bunny');
+      setOrnament('crimson-gift-box');
       setFont('handwritten');
       setPaper('strawberry-polka');
       setNickname('');
@@ -170,10 +185,10 @@ export function DemoGiftModal({
       onClose={onClose}
       title={
         step === 1
-          ? `Pick a free shining gift for ${recipientName}`
-          : 'Write on stationery & hang gift'
+          ? `Pick a free gift or present box for ${recipientName}`
+          : 'Write on stationery & place gift'
       }
-      description="All 26 gifts are 100% free. Local preview — create your own wall to save & share!"
+      description={`All ${ORNAMENTS.length} hanging charms & under-scene gift boxes are 100% free. Local preview — create your own wall to save & share!`}
       size="md"
       className={FROSTED_PINE_MODAL_CLASS}
     >
@@ -198,6 +213,17 @@ export function DemoGiftModal({
                   <SparkIcon size={10} />
                   <span>100% Free</span>
                 </span>
+                <span
+                  className={[
+                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.62rem] font-semibold',
+                    isFloorGiftVariant(ornament)
+                      ? 'border-[#f09bb4]/60 bg-[#f09bb4]/20 text-[#ffe3ec]'
+                      : 'border-white/20 bg-white/10 text-[#dcebe6]',
+                  ].join(' ')}
+                >
+                  <GiftIcon size={9} />
+                  <span>{getGiftPlacementBadge(ornament, layoutKey)}</span>
+                </span>
               </div>
               <p className="text-xs text-[#c2d4cd] leading-snug">
                 {ornamentMeta.description}
@@ -205,48 +231,53 @@ export function DemoGiftModal({
             </div>
           </div>
 
-          {/* 3 horizontal scrollable frosted glass-tile rows covering all 26 FREE gifts */}
+          {/* 4 horizontal scrollable frosted glass-tile rows covering all 32 FREE gifts */}
           <div className="space-y-3.5">
-            {DEMO_GIFT_GROUPS.map((group) => (
-              <div key={group.id} className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-[#f5f8f4]">
-                    {group.title}
-                  </p>
-                  <span className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[#d2b579]">
-                    FREE
-                  </span>
-                </div>
+            {DEMO_GIFT_GROUPS.map((group) => {
+              const groupTitle = group.isFloorRow
+                ? getFloorGiftRowTitle(layoutKey)
+                : group.title;
+              return (
+                <div key={group.id} className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#f5f8f4]">
+                      {groupTitle}
+                    </p>
+                    <span className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[#d2b579]">
+                      {group.isFloorRow ? 'UNDER SCENE · FREE' : 'FREE'}
+                    </span>
+                  </div>
 
-                <div className="flex gap-2 overflow-x-auto pb-1.5">
-                  {group.keys.map((key) => {
-                    const meta = getOrnamentMeta(key);
-                    const selected = ornament === key;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        aria-pressed={selected}
-                        data-selected={selected ? 'true' : 'false'}
-                        onClick={() => setOrnament(key)}
-                        className="yw-glass-tile shrink-0 w-[86px] flex flex-col items-center rounded-[18px] p-2 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
-                      >
-                        <CuteGiftCharm
-                          variant={key}
-                          size={48}
-                          shining={Boolean(meta.isShining)}
-                          selected={selected}
-                          animated={selected}
-                        />
-                        <span className="mt-1 text-[0.64rem] font-semibold text-[#f5f8f4] leading-tight line-clamp-2">
-                          {meta.label}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <div className="flex gap-2 overflow-x-auto pb-1.5">
+                    {group.keys.map((key) => {
+                      const meta = getOrnamentMeta(key);
+                      const selected = ornament === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-pressed={selected}
+                          data-selected={selected ? 'true' : 'false'}
+                          onClick={() => setOrnament(key)}
+                          className="yw-glass-tile shrink-0 w-[86px] flex flex-col items-center rounded-[18px] p-2 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+                        >
+                          <CuteGiftCharm
+                            variant={key}
+                            size={48}
+                            shining={Boolean(meta.isShining)}
+                            selected={selected}
+                            animated={selected}
+                          />
+                          <span className="mt-1 text-[0.64rem] font-semibold text-[#f5f8f4] leading-tight line-clamp-2">
+                            {meta.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <Button

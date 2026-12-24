@@ -12,6 +12,7 @@ import {
   CuteWrappedGiftIcon,
   EnvelopeIcon,
   LockIcon,
+  SCENE_FLOOR_GIFT_SLOTS,
   SCENE_GIFT_SLOTS,
   SparkIcon,
   TreeIcon,
@@ -28,6 +29,7 @@ import {
   getMessageFontMeta,
   getOrnamentMeta,
   getPaperStyleMeta,
+  isFloorGiftVariant,
   WISH_YEAR,
 } from "@/config/brand";
 import {
@@ -168,22 +170,50 @@ export function InteractiveWallPreview() {
   const activeScene =
     PREVIEW_SCENES.find((s) => s.key === activeLayout) ?? PREVIEW_SCENES[1];
   const slots = SCENE_GIFT_SLOTS[activeLayout];
+  const floorSlots = SCENE_FLOOR_GIFT_SLOTS[activeLayout];
   const currentMoodMeta = getWallAtmosphere(activeMood);
 
-  const threeGifts = useMemo<SceneGiftItem[]>(
+  const hangingNotes = useMemo(
     () =>
-      LANDING_PREVIEW_NOTES.slice(0, slots.length).map((note) => {
-        const meta = getOrnamentMeta(note.ornament);
-        return {
-          id: note.id,
-          label: note.author,
-          ariaLabel: `Inspect gift from ${note.author} (${meta.label})`,
-          ornamentVariant: note.ornament,
-          isSealed: !ownerPreviewMode,
-          isShining: Boolean(meta.isShining),
-        };
-      }),
-    [slots.length, ownerPreviewMode]
+      LANDING_PREVIEW_NOTES.filter((n) => !isFloorGiftVariant(n.ornament)).slice(
+        0,
+        slots.length
+      ),
+    [slots.length]
+  );
+
+  const floorNotes = useMemo(
+    () =>
+      LANDING_PREVIEW_NOTES.filter((n) => isFloorGiftVariant(n.ornament)).slice(
+        0,
+        floorSlots.length
+      ),
+    [floorSlots.length]
+  );
+
+  const mapPreviewNoteTo3D = React.useCallback(
+    (note: LandingPreviewNote): SceneGiftItem => {
+      const meta = getOrnamentMeta(note.ornament);
+      return {
+        id: note.id,
+        label: note.author,
+        ariaLabel: `Inspect gift from ${note.author} (${meta.label})`,
+        ornamentVariant: note.ornament,
+        isSealed: !ownerPreviewMode,
+        isShining: Boolean(meta.isShining),
+      };
+    },
+    [ownerPreviewMode]
+  );
+
+  const threeGifts = useMemo<SceneGiftItem[]>(
+    () => hangingNotes.map(mapPreviewNoteTo3D),
+    [hangingNotes, mapPreviewNoteTo3D]
+  );
+
+  const threeFloorGifts = useMemo<SceneGiftItem[]>(
+    () => floorNotes.map(mapPreviewNoteTo3D),
+    [floorNotes, mapPreviewNoteTo3D]
   );
 
   const selectedFontMeta = selectedNote
@@ -302,6 +332,7 @@ export function InteractiveWallPreview() {
               seamless
               recipientName="Maya"
               gifts={threeGifts}
+              floorGifts={threeFloorGifts}
               selectedId={selectedNote?.id ?? null}
               enableWheelZoom={false}
               className="w-full aspect-[4/5]"
@@ -322,10 +353,10 @@ export function InteractiveWallPreview() {
               seamless
               topperSize={52}
               priority
-              alt={`Interactive ${activeScene.label} decorated with 12 free shining gifts and chocolates`}
+              alt={`Interactive ${activeScene.label} decorated with free shining gifts, chocolates, and under-scene gift boxes`}
             >
               {/* 12 swaying FREE shining gifts & chocolates (pills stay flat 0deg) */}
-              {LANDING_PREVIEW_NOTES.slice(0, slots.length).map((note, idx) => {
+              {hangingNotes.map((note, idx) => {
                 const slot = slots[idx];
                 const meta = getOrnamentMeta(note.ornament);
                 const isSelected = selectedNote?.id === note.id;
@@ -361,13 +392,39 @@ export function InteractiveWallPreview() {
                 );
               })}
 
-              {/* Subtle floating tap prompt at foot of scene */}
-              <div className="pointer-events-none absolute inset-x-3 bottom-2 z-20 flex justify-center">
-                <span className="yw-name-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium">
-                  <SparkIcon size={11} className="text-[#e4ca90]" />
-                  <span>Tap any shining gift to peek</span>
-                </span>
-              </div>
+              {/* 4 grounded wrapped gift boxes resting under the Tree / Wall / House */}
+              {floorNotes.map((note, floorIdx) => {
+                const slot = floorSlots[floorIdx];
+                const meta = getOrnamentMeta(note.ornament);
+                const isSelected = selectedNote?.id === note.id;
+                return (
+                  <button
+                    key={note.id}
+                    type="button"
+                    onClick={() => setSelectedNote(note)}
+                    aria-label={`Inspect under-scene gift box from ${note.author} (${meta.label})`}
+                    style={{
+                      left: `${slot.x}%`,
+                      top: `${slot.y}%`,
+                      transform: "translate(-50%, -50%)",
+                    }}
+                    className="group absolute z-25 flex flex-col items-center rounded-2xl p-0.5 transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
+                  >
+                    <span className="block drop-shadow-[0_6px_9px_rgba(4,14,12,0.46)]">
+                      <CuteGiftCharm
+                        variant={note.ornament}
+                        size={46}
+                        shining={meta.isShining}
+                        selected={isSelected}
+                        animated={false}
+                      />
+                    </span>
+                    <span className="yw-name-pill -mt-1 max-w-[78px] truncate rounded-full px-1.5 py-[2px] text-[10px] font-semibold yw-font-display leading-tight">
+                      {note.author}
+                    </span>
+                  </button>
+                );
+              })}
             </CuteSceneBackdrop>
           </div>
         )}

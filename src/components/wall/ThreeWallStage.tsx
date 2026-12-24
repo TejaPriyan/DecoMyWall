@@ -9,13 +9,15 @@ import {
   SparkIcon,
 } from '@/components/artwork';
 import { useMotionPreference } from '@/components/ui/MotionPreferenceProvider';
+import { isFloorGiftVariant } from '@/config/brand';
 import { getWallAtmosphere } from '@/config/wall-atmospheres';
 import type { LayoutKey, ThemeKey, TopperKey } from '@/types/yearwoven';
 import { createSceneKit, type SceneKit } from './three/context';
-import { buildOrnamentCharm, buildTopper } from './three/ornaments';
+import { buildFloorGiftBox, buildOrnamentCharm, buildTopper } from './three/ornaments';
 import {
   buildDioramas,
   SCENE_CAMERA_FITS,
+  THREE_FLOOR_SLOTS,
   THREE_HANG_SLOTS,
   type BuiltDioramas,
 } from './three/scenes';
@@ -36,6 +38,8 @@ export interface ThreeWallStageProps {
   hideTopControls?: boolean;
   recipientName: string;
   gifts: SceneGiftItem[];
+  /** Optional explicit grounded under-scene gift boxes (if omitted, floor variants in `gifts` are auto-placed on the floor). */
+  floorGifts?: SceneGiftItem[];
   selectedId?: string | null;
   totalPages?: number;
   currentPage?: number;
@@ -54,6 +58,8 @@ export interface ThreeWallStageProps {
 interface HungEntry {
   root: THREE.Group;
   baseY: number;
+  baseScale: number;
+  isFloor: boolean;
   index: number;
   giftId: string;
   labelEntry: LabelSpriteEntry;
@@ -106,6 +112,7 @@ export function ThreeWallStage({
   hideTopControls = false,
   recipientName,
   gifts,
+  floorGifts,
   selectedId,
   totalPages = 1,
   currentPage = 0,
@@ -179,12 +186,13 @@ export function ThreeWallStage({
     []
   );
 
-  // Helper to populate up to 12 hanging gifts on the active diorama
+  // Helper to populate up to 12 hanging gifts + up to 4 grounded under-scene gift boxes
   const syncGifts = React.useCallback(
     (
       engine: EngineState,
       layout: LayoutKey,
-      items: SceneGiftItem[],
+      hangItems: SceneGiftItem[],
+      floorItems: SceneGiftItem[],
       activeSelectedId: string | null | undefined,
       triggerDrop: boolean
     ) => {
@@ -195,9 +203,9 @@ export function ThreeWallStage({
       }
 
       const slots = THREE_HANG_SLOTS[layout] ?? THREE_HANG_SLOTS.wish_tree;
-      const visibleItems = items.slice(0, slots.length);
+      const visibleHangItems = hangItems.slice(0, slots.length);
 
-      visibleItems.forEach((gift, index) => {
+      visibleHangItems.forEach((gift, index) => {
         const slot = slots[index];
         const isSelected = gift.id === activeSelectedId;
         const holder = engine.kit.group(engine.hungRoot, slot.x, slot.y, slot.z);
@@ -259,7 +267,63 @@ export function ThreeWallStage({
         engine.hungEntries.push({
           root: holder,
           baseY: slot.y,
+          baseScale: 1,
+          isFloor: false,
           index,
+          giftId: gift.id,
+          labelEntry,
+          auraSprite,
+          isSelected,
+        });
+      });
+
+      // Grounded under-scene wrapped gift boxes sitting beneath the Tree / Wall / House
+      const floorSlots = THREE_FLOOR_SLOTS[layout] ?? THREE_FLOOR_SLOTS.wish_tree;
+      const visibleFloorItems = floorItems.slice(0, floorSlots.length);
+
+      // Hide decorative front static boxes whenever real interactive floor gifts are present
+      engine.dioramas.staticFloorProps[layout].visible = visibleFloorItems.length === 0;
+
+      visibleFloorItems.forEach((gift, floorIdx) => {
+        const slot = floorSlots[floorIdx];
+        const isSelected = gift.id === activeSelectedId;
+        const holder = engine.kit.group(engine.hungRoot, slot.x, slot.y, slot.z);
+        holder.rotation.y = slot.rotY;
+
+        const boxGroup = new THREE.Group();
+        buildFloorGiftBox(engine.kit, gift.ornamentVariant, boxGroup);
+        holder.add(boxGroup);
+
+        // Warm soft glow framing the grounded present
+        const auraSprite = new THREE.Sprite(
+          isSelected ? engine.kit.selectedAuraMat : engine.kit.auraMat
+        );
+        auraSprite.position.set(0, 0.26, -0.06);
+        auraSprite.scale.setScalar(isSelected ? 1.05 : 0.72);
+        holder.add(auraSprite);
+
+        const labelEntry = createNamePillSprite(gift.label, {
+          isSealed: gift.isSealed,
+          isSelected,
+          targetHeight: layout === 'constellation' ? 0.205 : 0.185,
+          maxWorldWidth: layout === 'memory_wall' ? 0.56 : 0.62,
+        });
+        labelEntry.sprite.position.set(0, 0.04, 0.34);
+        labelEntry.sprite.renderOrder = isSelected ? 14 : 10;
+        holder.add(labelEntry.sprite);
+
+        holder.traverse((obj) => {
+          obj.castShadow = false;
+          obj.receiveShadow = false;
+          obj.userData.giftId = gift.id;
+        });
+
+        engine.hungEntries.push({
+          root: holder,
+          baseY: slot.y,
+          baseScale: slot.scale,
+          isFloor: true,
+          index: visibleHangItems.length + floorIdx,
           giftId: gift.id,
           labelEntry,
           auraSprite,
@@ -623,29 +687,33 @@ export function ThreeWallStage({
         }
       }
 
-      // Position & animate hung gifts
+      // Position & animate hung gifts and grounded under-scene presents
       const t = engine.simTime;
       for (const entry of engine.hungEntries) {
-        const hoverBoost = entry.giftId === engine.hoveredId ? 1.14 : 1;
-        const selectedBoost = entry.isSelected ? 1.16 : 1;
+        const hoverBoost = entry.giftId === engine.hoveredId ? 1.12 : 1;
+        const selectedBoost = entry.isSelected ? 1.14 : 1;
+        const targetScale = entry.baseScale * hoverBoost * selectedBoost;
 
         if (engine.isMoving && isDropAnimating) {
-          const e = dropElapsed - entry.index * 0.11;
-          const a = THREE.MathUtils.clamp(e / 0.52, 0, 1);
+          const e = dropElapsed - entry.index * 0.095;
+          const a = THREE.MathUtils.clamp(e / 0.5, 0, 1);
           entry.root.visible = e > -0.02;
           const eased = a > 0 ? easeOutBack(a) : 0;
-          entry.root.position.y = entry.baseY + (1 - Math.min(1, eased)) * 1.05;
-          entry.root.scale.setScalar((0.35 + 0.65 * Math.max(0.01, eased)) * hoverBoost * selectedBoost);
-          entry.root.rotation.z =
-            Math.sin(t * 1.9 + entry.index) * 0.048 +
-            Math.sin(Math.max(0, e) * 9.5) * 0.24 * THREE.MathUtils.clamp(1.3 - e, 0, 1);
+          const dropHeight = entry.isFloor ? 0.72 : 1.05;
+          entry.root.position.y = entry.baseY + (1 - Math.min(1, eased)) * dropHeight;
+          entry.root.scale.setScalar((0.35 + 0.65 * Math.max(0.01, eased)) * targetScale);
+          entry.root.rotation.z = entry.isFloor
+            ? 0
+            : Math.sin(t * 1.9 + entry.index) * 0.048 +
+              Math.sin(Math.max(0, e) * 9.5) * 0.24 * THREE.MathUtils.clamp(1.3 - e, 0, 1);
         } else {
           entry.root.visible = true;
           entry.root.position.y = entry.baseY;
-          entry.root.scale.setScalar(hoverBoost * selectedBoost);
-          entry.root.rotation.z = engine.isMoving
-            ? Math.sin(t * 1.9 + entry.index) * 0.048
-            : 0;
+          entry.root.scale.setScalar(targetScale);
+          entry.root.rotation.z =
+            !entry.isFloor && engine.isMoving
+              ? Math.sin(t * 1.9 + entry.index) * 0.048
+              : 0;
         }
       }
 
@@ -782,16 +850,40 @@ export function ThreeWallStage({
     engine.needsStaticRender = true;
   }, [layoutKey, effectiveTopper, syncTopper]);
 
-  // Sync hanging gifts without rebuilding the topper or shadow maps
+  // Resolve hanging vs grounded under-scene gift lists (auto-splits if floorGifts not explicitly provided)
+  const resolvedHangGifts = React.useMemo(
+    () =>
+      floorGifts !== undefined
+        ? gifts
+        : gifts.filter((g) => !isFloorGiftVariant(g.ornamentVariant)),
+    [gifts, floorGifts]
+  );
+
+  const resolvedFloorGifts = React.useMemo(
+    () =>
+      floorGifts !== undefined
+        ? floorGifts
+        : gifts.filter((g) => isFloorGiftVariant(g.ornamentVariant)),
+    [gifts, floorGifts]
+  );
+
+  // Sync hanging gifts & grounded floor presents without rebuilding the topper or shadow maps
   const prevGiftsKeyRef = React.useRef<string>('');
   React.useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    const giftIdsKey = `${layoutKey}:${gifts.map((g) => g.id).join(',')}`;
+    const giftIdsKey = `${layoutKey}:${resolvedHangGifts.map((g) => g.id).join(',')}|${resolvedFloorGifts.map((g) => g.id).join(',')}`;
     const listChanged = prevGiftsKeyRef.current !== giftIdsKey;
     prevGiftsKeyRef.current = giftIdsKey;
-    syncGifts(engine, layoutKey, gifts, selectedId, listChanged);
-  }, [layoutKey, gifts, selectedId, syncGifts]);
+    syncGifts(
+      engine,
+      layoutKey,
+      resolvedHangGifts,
+      resolvedFloorGifts,
+      selectedId,
+      listChanged
+    );
+  }, [layoutKey, resolvedHangGifts, resolvedFloorGifts, selectedId, syncGifts]);
 
   const handleReplay = React.useCallback(() => {
     const engine = engineRef.current;
@@ -811,7 +903,7 @@ export function ThreeWallStage({
     }
   }, [replayKey, handleReplay]);
 
-  const hasGifts = gifts.length > 0;
+  const hasGifts = resolvedHangGifts.length > 0 || resolvedFloorGifts.length > 0;
 
   return (
     <section
@@ -956,8 +1048,8 @@ export function ThreeWallStage({
 
       {/* Screen-reader accessible gift buttons list */}
       {hasGifts ? (
-        <div className="sr-only" role="list" aria-label="Hanging gifts">
-          {gifts.slice(0, 12).map((gift) => (
+        <div className="sr-only" role="list" aria-label="Gifts on and under the scene">
+          {[...resolvedHangGifts.slice(0, 12), ...resolvedFloorGifts.slice(0, 4)].map((gift) => (
             <button
               key={gift.id}
               type="button"

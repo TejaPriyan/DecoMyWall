@@ -10,6 +10,12 @@ export type CuteGiftCharmVariant =
   | 'caramel-macaron'
   | 'candy-lollipop'
   | 'ribbon-gift-box'
+  | 'crimson-gift-box'
+  | 'emerald-gift-box'
+  | 'blush-gift-box'
+  | 'starlight-gift-box'
+  | 'honey-gift-box'
+  | 'lavender-gift-box'
   | 'plush-teddy'
   | 'snowglobe'
   | 'knitted-mitten'
@@ -38,6 +44,12 @@ export const CUTE_GIFT_CHARM_VARIANTS: readonly CuteGiftCharmVariant[] = [
   'caramel-macaron',
   'candy-lollipop',
   'ribbon-gift-box',
+  'crimson-gift-box',
+  'emerald-gift-box',
+  'blush-gift-box',
+  'starlight-gift-box',
+  'honey-gift-box',
+  'lavender-gift-box',
   'plush-teddy',
   'snowglobe',
   'knitted-mitten',
@@ -56,6 +68,16 @@ export const CUTE_GIFT_CHARM_VARIANTS: readonly CuteGiftCharmVariant[] = [
   'fairy-jar',
   'velvet-choco-box',
 ] as const;
+
+const GROUNDED_GIFT_BOX_SET = new Set<CuteGiftCharmVariant>([
+  'ribbon-gift-box',
+  'crimson-gift-box',
+  'emerald-gift-box',
+  'blush-gift-box',
+  'starlight-gift-box',
+  'honey-gift-box',
+  'lavender-gift-box',
+]);
 
 export interface CuteGiftCharmProps extends Omit<React.SVGProps<SVGSVGElement>, 'children'> {
   variant: CuteGiftCharmVariant;
@@ -84,7 +106,6 @@ const CHARM_CORD_EXTENSION_Y: Partial<Record<CuteGiftCharmVariant, number>> = {
   'velvet-choco-box': 27,
   'plush-teddy': 28,
   'caramel-macaron': 28,
-  'ribbon-gift-box': 29,
   'truffle-box': 30,
   'golden-heart': 30,
   'love-letter': 31,
@@ -94,8 +115,9 @@ const CHARM_CORD_EXTENSION_Y: Partial<Record<CuteGiftCharmVariant, number>> = {
 };
 
 /**
- * 26 glossy 3D-shaded + kawaii 2D transparent SVG hanging charms (chocolates, sweets,
- * shining crystal plushies, gifts, letters, and warm lights) - 100% FREE for Deco My Wall.
+ * 32 glossy 3D-shaded + kawaii 2D transparent SVG hanging charms and under-scene gift boxes
+ * (wrapped presents, chocolates, sweets, shining crystal plushies, letters, and warm lights)
+ * — 100% FREE for Deco My Wall.
  */
 export function CuteGiftCharm({
   variant,
@@ -115,12 +137,18 @@ export function CuteGiftCharm({
   const glow = `yw-cg-${uid}`;
 
   const height = Math.round((size * 92) / 80);
-  const combinedClass = [animated ? 'yw-sway-gentle' : '', className].filter(Boolean).join(' ') || undefined;
   const knownVariant: CuteGiftCharmVariant = CUTE_GIFT_CHARM_VARIANTS.includes(variant)
     ? variant
     : 'ribbon-gift-box';
 
+  const isGroundedBox = GROUNDED_GIFT_BOX_SET.has(knownVariant);
+  const combinedClass =
+    [animated && !isGroundedBox ? 'yw-sway-gentle' : '', className]
+      .filter(Boolean)
+      .join(' ') || undefined;
+
   const hideDefaultHook =
+    isGroundedBox ||
     knownVariant === 'mini-polaroid' ||
     knownVariant === 'shooting-star' ||
     knownVariant === 'hot-cocoa';
@@ -525,6 +553,96 @@ export function CuteGiftCharm({
             </linearGradient>
           </>
         ) : null}
+
+        {knownVariant === 'crimson-gift-box' ? (
+          <>
+            <linearGradient id={g1} x1="14" y1="30" x2="66" y2="84" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#F25A62" />
+              <stop offset="52%" stopColor="#D33542" />
+              <stop offset="100%" stopColor="#9C1D2A" />
+            </linearGradient>
+            <linearGradient id={g2} x1="20" y1="14" x2="62" y2="82" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFF7C8" />
+              <stop offset="50%" stopColor="#F2C050" />
+              <stop offset="100%" stopColor="#C78A22" />
+            </linearGradient>
+          </>
+        ) : null}
+
+        {knownVariant === 'emerald-gift-box' ? (
+          <>
+            <linearGradient id={g1} x1="18" y1="26" x2="62" y2="84" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#46A17E" />
+              <stop offset="54%" stopColor="#266E54" />
+              <stop offset="100%" stopColor="#164A37" />
+            </linearGradient>
+            <linearGradient id={g2} x1="22" y1="12" x2="58" y2="82" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFFDF7" />
+              <stop offset="55%" stopColor="#F5E6C8" />
+              <stop offset="100%" stopColor="#D9BE8C" />
+            </linearGradient>
+          </>
+        ) : null}
+
+        {knownVariant === 'blush-gift-box' ? (
+          <>
+            <linearGradient id={g1} x1="10" y1="36" x2="70" y2="84" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFD2DF" />
+              <stop offset="55%" stopColor="#F29AB4" />
+              <stop offset="100%" stopColor="#D36B8B" />
+            </linearGradient>
+            <linearGradient id={g2} x1="16" y1="20" x2="64" y2="82" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFF8E2" />
+              <stop offset="52%" stopColor="#F4CA74" />
+              <stop offset="100%" stopColor="#CC9536" />
+            </linearGradient>
+          </>
+        ) : null}
+
+        {knownVariant === 'starlight-gift-box' ? (
+          <>
+            <linearGradient id={g1} x1="14" y1="30" x2="66" y2="84" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#4E74BF" />
+              <stop offset="52%" stopColor="#2A4684" />
+              <stop offset="100%" stopColor="#172954" />
+            </linearGradient>
+            <linearGradient id={g2} x1="20" y1="12" x2="60" y2="82" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFF9D2" />
+              <stop offset="52%" stopColor="#F1C760" />
+              <stop offset="100%" stopColor="#C18D2A" />
+            </linearGradient>
+          </>
+        ) : null}
+
+        {knownVariant === 'honey-gift-box' ? (
+          <>
+            <linearGradient id={g1} x1="14" y1="30" x2="66" y2="84" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFF1B8" />
+              <stop offset="54%" stopColor="#F0BC52" />
+              <stop offset="100%" stopColor="#C88725" />
+            </linearGradient>
+            <linearGradient id={g2} x1="20" y1="14" x2="60" y2="82" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#F2636F" />
+              <stop offset="54%" stopColor="#C93444" />
+              <stop offset="100%" stopColor="#941B29" />
+            </linearGradient>
+          </>
+        ) : null}
+
+        {knownVariant === 'lavender-gift-box' ? (
+          <>
+            <linearGradient id={g1} x1="14" y1="30" x2="66" y2="84" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#D7CDFA" />
+              <stop offset="54%" stopColor="#A592E6" />
+              <stop offset="100%" stopColor="#725EC0" />
+            </linearGradient>
+            <linearGradient id={g2} x1="20" y1="14" x2="60" y2="82" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FFFDF5" />
+              <stop offset="52%" stopColor="#F2D79A" />
+              <stop offset="100%" stopColor="#C7A052" />
+            </linearGradient>
+          </>
+        ) : null}
       </defs>
 
       {/* Delicate golden sparkle aura for FREE shining gifts */}
@@ -885,35 +1003,289 @@ export function CuteGiftCharm({
         </g>
       ) : null}
 
-      {/* 9. Plump Pastel Ribbon Gift Box */}
+      {/* 9. Plump Pastel Ribbon Gift Box (Grounded Under-Scene Present) */}
       {knownVariant === 'ribbon-gift-box' ? (
         <g>
+          <ellipse cx="40" cy="83.5" rx="25" ry="4.2" fill="#0B1926" fillOpacity="0.28" />
           {/* Gift box base */}
-          <rect x="18" y="42" width="44" height="37" rx="8" fill={`url(#${g1})`} stroke={INK} strokeWidth="2.2" />
+          <rect x="17" y="42" width="46" height="39" rx="8" fill={`url(#${g1})`} stroke={INK} strokeWidth="2.1" />
           {/* Gift box lid */}
-          <rect x="14" y="32" width="52" height="14" rx="5.5" fill={accentColor ?? '#FFB0C0'} stroke={INK} strokeWidth="2.2" />
+          <rect x="13" y="31" width="54" height="14" rx="5.5" fill={accentColor ?? '#FFB0C0'} stroke={INK} strokeWidth="2.1" />
           {/* Satin gold ribbon vertical & horizontal */}
-          <rect x="35" y="32" width="10" height="47" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.8" />
-          <rect x="18" y="55" width="44" height="9" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.8" />
+          <rect x="35" y="31" width="10" height="50" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.7" />
+          <rect x="17" y="56" width="46" height="9" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.7" />
           {/* Fluffy satin bow loops on top */}
           <path
-            d="M40 33C31 20 20 22 22 30C23.5 34.5 32 34.5 40 33Z"
+            d="M40 32C30 18 19 21 21 29C22.5 33.5 31.5 33.5 40 32Z"
             fill={`url(#${g2})`}
             stroke={INK}
-            strokeWidth="2"
+            strokeWidth="1.9"
             strokeLinejoin="round"
           />
           <path
-            d="M40 33C49 20 60 22 58 30C56.5 34.5 48 34.5 40 33Z"
+            d="M40 32C50 18 61 21 59 29C57.5 33.5 48.5 33.5 40 32Z"
             fill={`url(#${g2})`}
             stroke={INK}
-            strokeWidth="2"
+            strokeWidth="1.9"
             strokeLinejoin="round"
           />
-          <circle cx="40" cy="32.5" r="4.8" fill="#FFF1BC" stroke={INK} strokeWidth="1.8" />
+          <circle cx="40" cy="31.5" r="5" fill="#FFF1BC" stroke={INK} strokeWidth="1.7" />
           {/* Glossy highlights */}
-          <path d="M20 36.5H31" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M23 48V52" stroke="#FFFFFF" strokeOpacity="0.5" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M19 35.5H31" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M22 48V53" stroke="#FFFFFF" strokeOpacity="0.5" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      ) : null}
+
+      {/* 9b. Classic Festive Ruby Ribbon Box (Iconic Wrapped Present) */}
+      {knownVariant === 'crimson-gift-box' ? (
+        <g>
+          <ellipse cx="40" cy="84" rx="27" ry="4.5" fill="#0B1926" fillOpacity="0.3" />
+          {/* Box body */}
+          <rect x="15" y="40" width="50" height="42" rx="7.5" fill={`url(#${g1})`} stroke={INK} strokeWidth="2.1" />
+          {/* Subtle lid cast shadow */}
+          <rect x="15" y="42" width="50" height="4.5" fill="#630F1A" fillOpacity="0.28" />
+          {/* Overhanging festive lid */}
+          <rect x="11.5" y="29" width="57" height="14" rx="5.5" fill="#F25B63" stroke={INK} strokeWidth="2.1" />
+          {/* Gleaming gold cross-ribbon */}
+          <rect x="34.5" y="29" width="11" height="53" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.7" />
+          <rect x="15" y="55" width="50" height="10" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.7" />
+          {/* Big lush bow with flowing tails */}
+          <path d="M36 33L27 45L32 45.5L39 35Z" fill="#E3AB3B" stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M44 33L53 45L48 45.5L41 35Z" fill="#E3AB3B" stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+          <path
+            d="M40 30C29 12 16 17 19 27C21 32.5 31 32.5 40 30Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M40 30C51 12 64 17 61 27C59 32.5 49 32.5 40 30Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <circle cx="40" cy="29.5" r="5.4" fill="#FFF7D4" stroke={INK} strokeWidth="1.7" />
+          {/* Tiny cream gift tag dangling on right side of bow */}
+          <g transform="translate(47 41) rotate(12)">
+            <rect x="0" y="0" width="11.5" height="14.5" rx="3" fill="#FFF8EB" stroke={INK} strokeWidth="1.4" />
+            <circle cx="5.75" cy="3.5" r="1.2" fill="#D33542" />
+            <path d="M3 8.5H8.5M3 11.2H7" stroke="#C59867" strokeWidth="1.3" strokeLinecap="round" />
+          </g>
+          {/* Specular gloss */}
+          <path d="M17 33.5H30" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="2.3" strokeLinecap="round" />
+          <path d="M20 49V53" stroke="#FFFFFF" strokeOpacity="0.48" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      ) : null}
+
+      {/* 9c. Tall Emerald Pine Box with Ivory Ribbon & Holly Sprig */}
+      {knownVariant === 'emerald-gift-box' ? (
+        <g>
+          <ellipse cx="40" cy="84.5" rx="23" ry="4.2" fill="#0B1926" fillOpacity="0.3" />
+          {/* Tall rectangular evergreen box */}
+          <rect x="20" y="34" width="40" height="48.5" rx="7" fill={`url(#${g1})`} stroke={INK} strokeWidth="2.1" />
+          <rect x="20" y="36" width="40" height="4" fill="#0D3426" fillOpacity="0.3" />
+          {/* Crisp lid */}
+          <rect x="16.5" y="24" width="47" height="12.5" rx="5" fill="#49A883" stroke={INK} strokeWidth="2.1" />
+          {/* Soft ivory-cream ribbon wrap + gold edge pinstripes */}
+          <rect x="35" y="24" width="10" height="58.5" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.6" />
+          <rect x="20" y="54" width="40" height="9" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.6" />
+          <path d="M37 25V81.5M43 25V81.5" stroke="#DFB459" strokeWidth="0.9" strokeOpacity="0.7" />
+          {/* Fluffy cream bow */}
+          <path
+            d="M40 25C30 10 19 14 21.5 22.5C23.5 27.5 32 27.5 40 25Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M40 25C50 10 61 14 58.5 22.5C56.5 27.5 48 27.5 40 25Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="40" cy="24.8" r="4.6" fill="#FFFDF7" stroke={INK} strokeWidth="1.6" />
+          {/* Tiny evergreen holly leaves + red berries */}
+          <path d="M35 28C30 30 27 33 28 36C32 36 35 33 37 30Z" fill="#2F865E" stroke={INK} strokeWidth="1.2" />
+          <path d="M45 28C50 30 53 33 52 36C48 36 45 33 43 30Z" fill="#2F865E" stroke={INK} strokeWidth="1.2" />
+          <circle cx="38.2" cy="30.5" r="2.3" fill="#E14654" />
+          <circle cx="41.8" cy="30.5" r="2.3" fill="#E14654" />
+          <circle cx="40" cy="28" r="2.2" fill="#F25B69" />
+          <path d="M21 28.5H31" stroke="#FFFFFF" strokeOpacity="0.58" strokeWidth="2.1" strokeLinecap="round" />
+        </g>
+      ) : null}
+
+      {/* 9d. Wide Blush Polka-Dot Gift Box with Pearl Bow */}
+      {knownVariant === 'blush-gift-box' ? (
+        <g>
+          <ellipse cx="40" cy="84" rx="29" ry="4.5" fill="#0B1926" fillOpacity="0.28" />
+          {/* Wide cozy pastel pink box */}
+          <rect x="12" y="45" width="56" height="37" rx="8.5" fill={`url(#${g1})`} stroke={INK} strokeWidth="2.1" />
+          {/* Pearl polka dots across the box */}
+          <circle cx="21" cy="53" r="2.6" fill="#FFF7FA" fillOpacity="0.88" />
+          <circle cx="28" cy="64" r="2.4" fill="#FFF7FA" fillOpacity="0.85" />
+          <circle cx="19" cy="73" r="2.3" fill="#FFF7FA" fillOpacity="0.82" />
+          <circle cx="59" cy="53" r="2.6" fill="#FFF7FA" fillOpacity="0.88" />
+          <circle cx="52" cy="64" r="2.4" fill="#FFF7FA" fillOpacity="0.85" />
+          <circle cx="61" cy="73" r="2.3" fill="#FFF7FA" fillOpacity="0.82" />
+          {/* Cozy overhanging lid */}
+          <rect x="9" y="34" width="62" height="13.5" rx="6" fill="#FFC4D6" stroke={INK} strokeWidth="2.1" />
+          {/* Champagne-gold satin ribbon */}
+          <rect x="35" y="34" width="10" height="48" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.6" />
+          <rect x="12" y="59" width="56" height="8.5" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.6" />
+          {/* Puffy double bow */}
+          <path
+            d="M40 35C28 19 16 23 19 31.5C21 36.5 31 36.5 40 35Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M40 35C52 19 64 23 61 31.5C59 36.5 49 36.5 40 35Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <circle cx="40" cy="34.5" r="5" fill="#FFF8E2" stroke={INK} strokeWidth="1.6" />
+          <path d="M15 38.5H30" stroke="#FFFFFF" strokeOpacity="0.72" strokeWidth="2.3" strokeLinecap="round" />
+        </g>
+      ) : null}
+
+      {/* 9e. Starlight Midnight Sapphire Box with Golden Stars */}
+      {knownVariant === 'starlight-gift-box' ? (
+        <g>
+          <ellipse cx="40" cy="84" rx="26.5" ry="4.4" fill="#0B1926" fillOpacity="0.32" />
+          {/* Deep midnight sapphire cube */}
+          <rect x="16" y="41" width="48" height="41" rx="7.5" fill={`url(#${g1})`} stroke={INK} strokeWidth="2.1" />
+          {/* Tiny golden four-point stars printed on wrapping paper */}
+          <path d="M24 48L25.2 51L28.2 52.2L25.2 53.4L24 56.4L22.8 53.4L19.8 52.2L22.8 51Z" fill="#FFE699" />
+          <path d="M56 67L57.2 70L60.2 71.2L57.2 72.4L56 75.4L54.8 72.4L51.8 71.2L54.8 70Z" fill="#FFE699" />
+          <circle cx="24" cy="72" r="1.8" fill="#FFF4CC" />
+          <circle cx="56" cy="51" r="1.8" fill="#FFF4CC" />
+          {/* Overhanging starry lid */}
+          <rect x="12.5" y="30" width="55" height="13.5" rx="5.5" fill="#466BB8" stroke={INK} strokeWidth="2.1" />
+          {/* Champagne-gold ribbons */}
+          <rect x="35" y="30" width="10" height="52" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.6" />
+          <rect x="16" y="56" width="48" height="9" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.6" />
+          {/* Bow + mini golden star topper on knot */}
+          <path
+            d="M40 31C29 16 18 19 20.5 27.5C22.5 32.5 31.5 32.5 40 31Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M40 31C51 16 62 19 59.5 27.5C57.5 32.5 48.5 32.5 40 31Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M40 21L42.2 26.2L47.8 27L43.5 30.8L44.8 36.2L40 33.4L35.2 36.2L36.5 30.8L32.2 27L37.8 26.2Z"
+            fill="#FFF3B8"
+            stroke={INK}
+            strokeWidth="1.4"
+            strokeLinejoin="round"
+          />
+          <path d="M18 34.5H30" stroke="#FFFFFF" strokeOpacity="0.52" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      ) : null}
+
+      {/* 9f. Golden Striped Keepsake Box with Berry-Crimson Bow */}
+      {knownVariant === 'honey-gift-box' ? (
+        <g>
+          <ellipse cx="40" cy="84" rx="26.5" ry="4.4" fill="#0B1926" fillOpacity="0.28" />
+          {/* Warm honey-gold box */}
+          <rect x="16" y="41" width="48" height="41" rx="7.5" fill={`url(#${g1})`} stroke={INK} strokeWidth="2.1" />
+          {/* Cream decorative vertical stripes */}
+          <rect x="21" y="42" width="5" height="39" rx="2" fill="#FFF8DC" fillOpacity="0.45" />
+          <rect x="30" y="42" width="5" height="39" rx="2" fill="#FFF8DC" fillOpacity="0.45" />
+          <rect x="45" y="42" width="5" height="39" rx="2" fill="#FFF8DC" fillOpacity="0.45" />
+          <rect x="54" y="42" width="5" height="39" rx="2" fill="#FFF8DC" fillOpacity="0.45" />
+          {/* Lid */}
+          <rect x="12.5" y="30" width="55" height="13.5" rx="5.5" fill="#F8CD6B" stroke={INK} strokeWidth="2.1" />
+          {/* Berry-crimson satin cross ribbon */}
+          <rect x="35" y="30" width="10" height="52" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.6" />
+          <rect x="16" y="56" width="48" height="9" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.6" />
+          {/* Big berry-crimson bow */}
+          <path
+            d="M40 31C29 14 17 18 19.5 27.5C21.5 32.5 31 32.5 40 31Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M40 31C51 14 63 18 60.5 27.5C58.5 32.5 49 32.5 40 31Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <circle cx="40" cy="30.5" r="5" fill="#F87884" stroke={INK} strokeWidth="1.7" />
+          <path d="M18 34.5H31" stroke="#FFFFFF" strokeOpacity="0.7" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      ) : null}
+
+      {/* 9g. Round Lavender Hatbox Gift with Silk Ribbon & Heart Tag */}
+      {knownVariant === 'lavender-gift-box' ? (
+        <g>
+          <ellipse cx="40" cy="84" rx="26" ry="4.6" fill="#0B1926" fillOpacity="0.28" />
+          {/* Cylindrical hatbox base */}
+          <path
+            d="M17 44H63V75C63 79.5 52.7 83 40 83C27.3 83 17 79.5 17 75V44Z"
+            fill={`url(#${g1})`}
+            stroke={INK}
+            strokeWidth="2.1"
+          />
+          {/* Silk band across hatbox waist */}
+          <path
+            d="M17 59C23 62 57 62 63 59V67C57 70 23 70 17 67V59Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.6"
+          />
+          {/* Domed round overhanging hatbox lid */}
+          <path
+            d="M14 36C14 31.8 25.6 29 40 29C54.4 29 66 31.8 66 36V44C66 47.6 54.4 50 40 50C25.6 50 14 47.6 14 44V36Z"
+            fill="#C7B9F7"
+            stroke={INK}
+            strokeWidth="2.1"
+          />
+          <ellipse cx="40" cy="36" rx="26" ry="5.6" fill="#DFD6FF" stroke={INK} strokeWidth="1.6" />
+          {/* Center vertical silk ribbon */}
+          <rect x="35.5" y="34" width="9" height="49" rx="3" fill={`url(#${g2})`} stroke={INK} strokeWidth="1.5" />
+          {/* Dainty top bow */}
+          <path
+            d="M40 32C30 17 19 20 21.5 28.5C23.5 33 32 33 40 32Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M40 32C50 17 61 20 58.5 28.5C56.5 33 48 33 40 32Z"
+            fill={`url(#${g2})`}
+            stroke={INK}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="40" cy="31.5" r="4.6" fill="#FFFDF5" stroke={INK} strokeWidth="1.6" />
+          {/* Little heart charm at waist */}
+          <path
+            d="M40 69C40 69 34.5 65.4 34.5 62.2C34.5 60.5 35.8 59.3 37.3 59.3C38.4 59.3 39.4 60 40 61C40.6 60 41.6 59.3 42.7 59.3C44.2 59.3 45.5 60.5 45.5 62.2C45.5 65.4 40 69 40 69Z"
+            fill="#F082A8"
+            stroke={INK}
+            strokeWidth="1.2"
+          />
+          <path d="M21 35C26 33 32 32.5 36 32.5" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="2.1" strokeLinecap="round" />
         </g>
       ) : null}
 

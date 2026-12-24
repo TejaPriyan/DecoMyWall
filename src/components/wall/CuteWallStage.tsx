@@ -7,10 +7,11 @@ import {
   CuteGiftCharm,
   CuteSceneBackdrop,
   LockIcon,
+  SCENE_FLOOR_GIFT_SLOTS,
   SCENE_GIFT_SLOTS,
   SparkIcon,
 } from '@/components/artwork';
-import { getOrnamentMeta } from '@/config/brand';
+import { getOrnamentMeta, isFloorGiftVariant } from '@/config/brand';
 import type {
   LayoutKey,
   PublicContributionDTO,
@@ -20,6 +21,7 @@ import type {
 import { getContributorLabel, getShortSenderTag } from './wall-utils';
 
 export const GIFTS_PER_STAGE_PAGE = 12;
+export const FLOOR_GIFTS_PER_STAGE_PAGE = 4;
 
 export interface CuteWallStageProps {
   layoutKey: LayoutKey;
@@ -59,9 +61,23 @@ export function CuteWallStage({
 }: CuteWallStageProps) {
   const [internalPage, setInternalPage] = React.useState(0);
 
+  const { hangingContributions, floorContributions } = React.useMemo(() => {
+    const hang: PublicContributionDTO[] = [];
+    const floor: PublicContributionDTO[] = [];
+    for (const item of contributions) {
+      if (isFloorGiftVariant(item.ornament_variant)) {
+        floor.push(item);
+      } else {
+        hang.push(item);
+      }
+    }
+    return { hangingContributions: hang, floorContributions: floor };
+  }, [contributions]);
+
   const totalPages = Math.max(
     1,
-    Math.ceil(contributions.length / GIFTS_PER_STAGE_PAGE)
+    Math.ceil(hangingContributions.length / GIFTS_PER_STAGE_PAGE),
+    Math.ceil(floorContributions.length / FLOOR_GIFTS_PER_STAGE_PAGE)
   );
   const currentPage = controlledPage ?? internalPage;
   const safePage = Math.max(0, Math.min(currentPage, totalPages - 1));
@@ -83,12 +99,20 @@ export function CuteWallStage({
     }
   }, [currentPage, totalPages, setPage]);
 
-  const pageGifts = React.useMemo(() => {
+  const pageHangGifts = React.useMemo(() => {
     const start = safePage * GIFTS_PER_STAGE_PAGE;
-    return contributions.slice(start, start + GIFTS_PER_STAGE_PAGE);
-  }, [contributions, safePage]);
+    return hangingContributions.slice(start, start + GIFTS_PER_STAGE_PAGE);
+  }, [hangingContributions, safePage]);
+
+  const pageFloorGifts = React.useMemo(() => {
+    const start = safePage * FLOOR_GIFTS_PER_STAGE_PAGE;
+    return floorContributions.slice(start, start + FLOOR_GIFTS_PER_STAGE_PAGE);
+  }, [floorContributions, safePage]);
 
   const slots = SCENE_GIFT_SLOTS[layoutKey] ?? SCENE_GIFT_SLOTS.wish_tree;
+  const floorSlots =
+    SCENE_FLOOR_GIFT_SLOTS[layoutKey] ?? SCENE_FLOOR_GIFT_SLOTS.wish_tree;
+  const hasVisibleGifts = pageHangGifts.length > 0 || pageFloorGifts.length > 0;
 
   return (
     <section
@@ -128,7 +152,7 @@ export function CuteWallStage({
             {/* Subtle minimal dots (zero "Page 1 of 6" clutter) */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-2 z-20 flex items-center justify-center gap-1.5"
+              className="pointer-events-none absolute inset-x-0 bottom-0.5 z-20 flex items-center justify-center gap-1.5"
             >
               {Array.from({ length: Math.min(totalPages, 9) }, (_, idx) => {
                 const active = idx === safePage % Math.min(totalPages, 9);
@@ -148,10 +172,10 @@ export function CuteWallStage({
           </>
         ) : null}
 
-        {/* Up to 12 hanging gifts placed cleanly at calibrated scene slots (pills stay flat 0deg) */}
-        {pageGifts.length > 0 ? (
+        {/* Up to 12 hanging gifts + up to 4 grounded under-scene gift boxes (pills stay flat 0deg) */}
+        {hasVisibleGifts ? (
           <div key={`stage-${layoutKey}-${safePage}-${replayKey}`} className="absolute inset-0 z-20">
-            {pageGifts.map((gift, idx) => {
+            {pageHangGifts.map((gift, idx) => {
               const slot = slots[idx] ?? slots[idx % slots.length];
               const isSelected = gift.id === selectedId;
               const senderShort = getShortSenderTag(gift);
@@ -183,7 +207,7 @@ export function CuteWallStage({
                     className="yw-gift-drop flex flex-col items-center"
                     style={
                       {
-                        '--yw-drop-delay': `${idx * 55}ms`,
+                        '--yw-drop-delay': `${idx * 50}ms`,
                       } as React.CSSProperties
                     }
                   >
@@ -223,6 +247,79 @@ export function CuteWallStage({
                 </button>
               );
             })}
+
+            {/* Grounded wrapped gift boxes resting under the Tree / Wall / House */}
+            {pageFloorGifts.map((gift, floorIdx) => {
+              const slot = floorSlots[floorIdx] ?? floorSlots[floorIdx % floorSlots.length];
+              const isSelected = gift.id === selectedId;
+              const senderShort = getShortSenderTag(gift);
+              const fullAuthor = getContributorLabel(gift);
+              const meta = getOrnamentMeta(gift.ornament_variant);
+
+              return (
+                <button
+                  key={gift.id}
+                  type="button"
+                  onClick={() => onSelectGift(gift)}
+                  aria-label={
+                    gift.is_sealed
+                      ? `${meta.label} placed under the scene from ${fullAuthor}, wrapped secret gift. Tap for details.`
+                      : `Unwrap ${meta.label} placed under the scene from ${fullAuthor}`
+                  }
+                  style={{
+                    left: `${slot.x}%`,
+                    top: `${slot.y}%`,
+                    transform: 'translate(-50%, -50%)',
+                  }}
+                  className={[
+                    'group absolute inline-flex flex-col items-center rounded-2xl p-0.5 transition-transform duration-200',
+                    'hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90] focus-visible:ring-offset-1 focus-visible:ring-offset-black/40',
+                    isSelected ? 'z-30 scale-110' : 'z-25',
+                  ].join(' ')}
+                >
+                  <span
+                    className="yw-gift-drop flex flex-col items-center"
+                    style={
+                      {
+                        '--yw-drop-delay': `${(pageHangGifts.length + floorIdx) * 45}ms`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <span
+                      className="block"
+                      style={{
+                        filter: 'drop-shadow(0 6px 8px rgba(4, 15, 22, 0.42))',
+                      }}
+                    >
+                      <CuteGiftCharm
+                        variant={gift.ornament_variant}
+                        size={54}
+                        shining={Boolean(meta.isShining)}
+                        selected={isSelected}
+                        animated={false}
+                      />
+                    </span>
+
+                    <span
+                      className={[
+                        'yw-name-pill -mt-1 inline-flex items-center gap-1 max-w-[82px] sm:max-w-[94px] rounded-full px-1.5 py-[2px] text-[0.6rem] sm:text-[0.64rem] font-semibold leading-tight shadow-sm transition-colors',
+                        isSelected
+                          ? '!bg-[#c74449] !text-white !border-[#ffe4b5]/80'
+                          : 'group-hover:border-[#e4ca90]/75',
+                      ].join(' ')}
+                    >
+                      {gift.is_sealed ? (
+                        <LockIcon
+                          size={8}
+                          className="shrink-0 text-[#f3d997]"
+                        />
+                      ) : null}
+                      <span className="truncate">{senderShort}</span>
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
         ) : (
           <div className="absolute inset-x-4 bottom-5 z-20 rounded-[22px] border border-white/15 bg-black/55 px-4 py-4 text-center text-[#f5f8f4] shadow-xl backdrop-blur-md space-y-2">
@@ -235,7 +332,7 @@ export function CuteWallStage({
             </p>
             <p className="text-xs leading-relaxed text-[#c2d4cd]">
               {emptyDescription ??
-                'Hang the very first free shining gift, chocolate, or note!'}
+                'Hang the very first free shining gift, wrapped present box, chocolate, or note!'}
             </p>
             {emptyAction ? <div className="pt-1">{emptyAction}</div> : null}
           </div>

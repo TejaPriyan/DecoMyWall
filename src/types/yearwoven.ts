@@ -44,6 +44,8 @@ export type PaperStyleKey =
   | "starry-night"
   | "peach-gingham";
 
+export type GiftPlacement = "hang" | "floor";
+
 export type OrnamentVariant =
   | "crystal-bunny"
   | "sparkle-bear"
@@ -60,6 +62,12 @@ export type OrnamentVariant =
   | "caramel-macaron"
   | "candy-lollipop"
   | "ribbon-gift-box"
+  | "crimson-gift-box"
+  | "emerald-gift-box"
+  | "blush-gift-box"
+  | "starlight-gift-box"
+  | "honey-gift-box"
+  | "lavender-gift-box"
   | "plush-teddy"
   | "snowglobe"
   | "knitted-mitten"

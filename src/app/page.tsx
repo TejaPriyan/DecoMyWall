@@ -219,8 +219,8 @@ export default function HomePage() {
               Ready to deco your {MEMORY_YEAR} wall?
             </h2>
             <p className="text-xs leading-relaxed text-[#c2d4cd] max-w-xs mx-auto">
-              All 26 shining gifts, 6 toppers, 5 fonts, and 5 stationery papers
-              are 100% free.
+              All 32 shining charms &amp; under-scene gift boxes, 6 toppers, 5
+              fonts, and 5 stationery papers are 100% free.
             </p>
             <div className="pt-1 space-y-2">
               <Link
