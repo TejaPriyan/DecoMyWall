@@ -525,3 +525,32 @@ export function StoryCardIcon(props: IconProps) {
     </IconShell>
   );
 }
+
+export function MusicNoteIcon(props: IconProps) {
+  return (
+    <IconShell {...props}>
+      <path d="M9.5 17.5V6.5l9-2v10.5" />
+      <circle cx="7" cy="17.5" r="2.5" />
+      <circle cx="16" cy="15" r="2.5" />
+    </IconShell>
+  );
+}
+
+export function PlayTriangleIcon(props: IconProps) {
+  return (
+    <IconShell {...props}>
+      <path d="M7.5 5.5l11 6.5-11 6.5V5.5Z" />
+    </IconShell>
+  );
+}
+
+export function PaletteIcon(props: IconProps) {
+  return (
+    <IconShell {...props}>
+      <path d="M12 3.5a8.5 8.5 0 1 0 0 17h1.2a2.3 2.3 0 0 0 1.8-3.8 1.8 1.8 0 0 1 1.4-2.9h1.4a3.2 3.2 0 0 0 3.2-3.2C21 6.7 16.9 3.5 12 3.5Z" />
+      <circle cx="8" cy="10" r="1" fill="currentColor" stroke="none" />
+      <circle cx="11.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="9" r="1" fill="currentColor" stroke="none" />
+    </IconShell>
+  );
+}

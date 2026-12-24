@@ -31,10 +31,14 @@ import {
   WISH_YEAR,
 } from "@/config/brand";
 import {
+  getWallAtmosphere,
+  WALL_ATMOSPHERE_LIST,
+} from "@/config/wall-atmospheres";
+import {
   LANDING_PREVIEW_NOTES,
   type LandingPreviewNote,
 } from "@/data/sample-wall";
-import type { LayoutKey, TopperKey } from "@/types/yearwoven";
+import type { LayoutKey, ThemeKey, TopperKey } from "@/types/yearwoven";
 
 const ThreeWallStage = dynamic(
   () => import("@/components/wall/ThreeWallStage").then((m) => m.ThreeWallStage),
@@ -82,6 +86,7 @@ const PREVIEW_SCENES: ReadonlyArray<{
 
 export function InteractiveWallPreview() {
   const [activeLayout, setActiveLayout] = useState<LayoutKey>("wish_tree");
+  const [activeMood, setActiveMood] = useState<ThemeKey>("midnight-lantern");
   const {
     mode: stageDimension,
     setMode: setStageDimension,
@@ -163,6 +168,7 @@ export function InteractiveWallPreview() {
   const activeScene =
     PREVIEW_SCENES.find((s) => s.key === activeLayout) ?? PREVIEW_SCENES[1];
   const slots = SCENE_GIFT_SLOTS[activeLayout];
+  const currentMoodMeta = getWallAtmosphere(activeMood);
 
   const threeGifts = useMemo<SceneGiftItem[]>(
     () =>
@@ -192,13 +198,17 @@ export function InteractiveWallPreview() {
   const isDarkPaper = selectedPaperMeta?.textTone === "light";
 
   return (
-    <div className="relative flex flex-col items-center w-full gap-2">
+    <div
+      data-yw-wall-mood={activeMood}
+      data-yw-wall-scene={activeLayout}
+      className="relative flex flex-col items-center w-full gap-2"
+    >
       {/* Sleek frosted Wall | Tree | House switcher + compact 3D | 2D toggle */}
       <div className="flex flex-wrap items-center justify-center gap-1.5 z-20">
         <div
           role="tablist"
           aria-label="Preview Wall, Tree, or House scene"
-          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#081a17]/75 p-1 backdrop-blur-md shadow-[0_8px_20px_-8px_rgba(0,0,0,0.5)]"
+          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/35 p-1 backdrop-blur-md shadow-[0_8px_20px_-8px_rgba(0,0,0,0.5)]"
         >
           {PREVIEW_SCENES.map((scene) => {
             const isSelected = activeLayout === scene.key;
@@ -212,7 +222,7 @@ export function InteractiveWallPreview() {
                 id={`landing-scene-tab-${scene.key}`}
                 onClick={() => setActiveLayout(scene.key)}
                 className={[
-                  "inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold yw-font-display transition-all",
+                  "inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold yw-font-display transition-all",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]",
                   isSelected
                     ? "bg-[#d2b579] text-[#0b2522] shadow-sm"
@@ -240,6 +250,42 @@ export function InteractiveWallPreview() {
         />
       </div>
 
+      {/* Compact 5-mood sky & tree color swatch dots */}
+      <div
+        role="group"
+        aria-label={`Preview background mood (${currentMoodMeta.label})`}
+        className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/30 px-2.5 py-1 backdrop-blur-md z-20"
+      >
+        {WALL_ATMOSPHERE_LIST.map((moodItem) => {
+          const selected = activeMood === moodItem.key;
+          return (
+            <button
+              key={moodItem.key}
+              type="button"
+              aria-pressed={selected}
+              aria-label={`${moodItem.label} (${moodItem.treeMoodLabel})`}
+              title={`${moodItem.label} — ${moodItem.treeMoodLabel}`}
+              onClick={() => setActiveMood(moodItem.key)}
+              className={[
+                "inline-flex items-center gap-1 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]",
+                selected
+                  ? "bg-white/18 pl-1 pr-2 py-0.5 text-[10px] font-semibold text-[#f8fbfa] border border-[#ebd399]/70"
+                  : "p-0.5 opacity-80 hover:opacity-100",
+              ].join(" ")}
+            >
+              <span
+                aria-hidden="true"
+                className="h-3.5 w-3.5 rounded-full border border-white/60 shadow-inner shrink-0"
+                style={{
+                  background: `linear-gradient(135deg, ${moodItem.previewSwatches[0]} 0%, ${moodItem.previewSwatches[2]} 100%)`,
+                }}
+              />
+              {selected ? <span>{moodItem.shortLabel}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Interactive 3D (default) or classic 2D Wall / Tree / House stage */}
       <div
         role="tabpanel"
@@ -252,6 +298,8 @@ export function InteractiveWallPreview() {
             <ThreeWallStage
               layoutKey={activeLayout}
               topperKey={activeScene.topper}
+              mood={activeMood}
+              seamless
               recipientName="Maya"
               gifts={threeGifts}
               selectedId={selectedNote?.id ?? null}
@@ -266,15 +314,17 @@ export function InteractiveWallPreview() {
             />
           </div>
         ) : (
-          <div className="relative mx-auto w-full max-w-[355px] sm:max-w-[325px] overflow-hidden rounded-[26px]">
+          <div className="relative mx-auto w-full max-w-[355px] sm:max-w-[335px]">
             <CuteSceneBackdrop
               layoutKey={activeLayout}
               topperKey={activeScene.topper}
+              mood={activeMood}
+              seamless
               topperSize={52}
               priority
               alt={`Interactive ${activeScene.label} decorated with 12 free shining gifts and chocolates`}
             >
-              {/* 12 swaying FREE shining gifts & chocolates */}
+              {/* 12 swaying FREE shining gifts & chocolates (pills stay flat 0deg) */}
               {LANDING_PREVIEW_NOTES.slice(0, slots.length).map((note, idx) => {
                 const slot = slots[idx];
                 const meta = getOrnamentMeta(note.ornament);
@@ -288,20 +338,23 @@ export function InteractiveWallPreview() {
                     style={{
                       left: `${slot.x}%`,
                       top: `${slot.y}%`,
-                      transform: `translate(-50%, -50%) rotate(${slot.tilt}deg)`,
+                      transform: "translate(-50%, -50%)",
                     }}
                     className="group absolute z-20 flex flex-col items-center rounded-2xl p-0.5 transition-transform duration-150 hover:scale-110 active:scale-95 focus-visible:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
                   >
-                    <span className="drop-shadow-[0_6px_10px_rgba(4,14,12,0.42)]">
+                    <span
+                      className="block drop-shadow-[0_6px_10px_rgba(4,14,12,0.42)]"
+                      style={{ transform: `rotate(${slot.tilt}deg)` }}
+                    >
                       <CuteGiftCharm
                         variant={note.ornament}
-                        size={44}
+                        size={42}
                         shining={meta.isShining}
                         selected={isSelected}
                         animated
                       />
                     </span>
-                    <span className="yw-name-pill -mt-1 max-w-[78px] truncate rounded-full px-2 py-0.5 text-[10px] font-semibold yw-font-display leading-tight">
+                    <span className="yw-name-pill -mt-0.5 max-w-[78px] truncate rounded-full px-1.5 py-[2px] text-[10px] font-semibold yw-font-display leading-tight">
                       {note.author}
                     </span>
                   </button>
@@ -309,19 +362,13 @@ export function InteractiveWallPreview() {
               })}
 
               {/* Subtle floating tap prompt at foot of scene */}
-              <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-20 flex justify-center">
+              <div className="pointer-events-none absolute inset-x-3 bottom-2 z-20 flex justify-center">
                 <span className="yw-name-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium">
                   <SparkIcon size={11} className="text-[#e4ca90]" />
                   <span>Tap any shining gift to peek</span>
                 </span>
               </div>
             </CuteSceneBackdrop>
-
-            {/* Soft vignette mask so edges melt smoothly into #0b2522 pine canvas */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-[26px] ring-1 ring-inset ring-white/10"
-            />
           </div>
         )}
       </div>

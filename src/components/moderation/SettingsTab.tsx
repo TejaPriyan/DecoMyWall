@@ -29,9 +29,9 @@ import {
   DEFAULT_WISH_PROMPT,
   FIELD_LIMITS,
   LAYOUTS,
-  THEMES,
   TOPPERS,
 } from '@/config/brand';
+import { WALL_ATMOSPHERE_LIST } from '@/config/wall-atmospheres';
 import type {
   ApiErrorResponse,
   ApprovalMode,
@@ -259,7 +259,7 @@ export function SettingsTab({
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             maxLength={FIELD_LIMITS.wallTitle}
-            placeholder={`${recipientName || 'Friend'}'s 2026 Wish Tree`}
+            placeholder={`${recipientName || 'Friend'}'s tree`}
           />
 
           <Textarea
@@ -270,20 +270,55 @@ export function SettingsTab({
             rows={2}
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <Select
-              label="Wall, Tree, or House scene"
-              value={layoutKey}
-              onChange={(event) => setLayoutKey(event.target.value as LayoutKey)}
-              options={LAYOUTS.map((l) => ({ value: l.key, label: l.label }))}
-            />
-            <Select
-              label="Pastel theme"
-              value={themeKey}
-              onChange={(event) => setThemeKey(event.target.value as ThemeKey)}
-              options={THEMES.map((t) => ({ value: t.key, label: t.label }))}
-            />
-          </div>
+          <Select
+            label="Wall, Tree, or House scene"
+            value={layoutKey}
+            onChange={(event) => setLayoutKey(event.target.value as LayoutKey)}
+            options={LAYOUTS.map((l) => ({ value: l.key, label: l.label }))}
+          />
+
+          {/* Visual Background Sky & Tree Mood Picker */}
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-[var(--yw-ink)]">
+              Background sky &amp; tree color mood
+            </legend>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {WALL_ATMOSPHERE_LIST.map((mood) => {
+                const selected = themeKey === mood.key;
+                return (
+                  <button
+                    key={mood.key}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setThemeKey(mood.key)}
+                    className={[
+                      'flex items-center gap-2 rounded-[16px] border-2 px-2.5 py-2 text-left transition-all',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--yw-focus-ring)]',
+                      selected
+                        ? 'border-[var(--yw-accent)] bg-[var(--yw-accent-soft)]'
+                        : 'border-[var(--yw-border)] bg-[var(--yw-surface)] hover:border-[var(--yw-border-strong)]',
+                    ].join(' ')}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-6 w-6 shrink-0 rounded-full border border-black/15 shadow-inner"
+                      style={{
+                        background: `linear-gradient(135deg, ${mood.previewSwatches[0]} 0%, ${mood.previewSwatches[1]} 55%, ${mood.previewSwatches[2]} 100%)`,
+                      }}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-semibold text-[var(--yw-ink)] leading-tight truncate">
+                        {mood.label}
+                      </span>
+                      <span className="block text-[0.65rem] text-[var(--yw-ink-muted)] leading-tight truncate">
+                        {mood.treeMoodLabel}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
 
           {/* Cute Topper Picker (6 ALL-FREE toppers) */}
           <fieldset className="space-y-2">

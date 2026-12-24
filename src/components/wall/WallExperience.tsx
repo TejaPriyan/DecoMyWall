@@ -16,6 +16,8 @@ import {
   EyeOffIcon,
   ListIcon,
   LockIcon,
+  MusicNoteIcon,
+  PlayTriangleIcon,
   PrintIcon,
   ShareIcon,
   SlidersIcon,
@@ -40,6 +42,12 @@ import {
 import { KeepsakePosterView } from '@/components/poster';
 import dynamic from 'next/dynamic';
 import { getOrnamentMeta, MEMORY_YEAR, WISH_YEAR } from '@/config/brand';
+import {
+  getSceneStageTitle,
+  getWallAtmosphere,
+  WALL_ATMOSPHERE_LIST,
+} from '@/config/wall-atmospheres';
+import { AmbientMusicBoxPlayer } from '@/lib/audio/ambient-music';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type {
   ApiErrorResponse,
@@ -47,6 +55,7 @@ import type {
   PublicContributionDTO,
   PublicMediaDTO,
   PublicWallDTO,
+  ThemeKey,
   VisibilityMode,
   WallAccessResponse,
   WallViewMode,
@@ -64,6 +73,7 @@ import { ShareWallModal } from './ShareWallModal';
 import { SurpriseRevealBanner } from './SurpriseRevealBanner';
 import { TinyPlansPanel } from './TinyPlansPanel';
 import { ViewDimensionToggle, useViewDimension } from './ViewDimensionToggle';
+import { WallAtmosphereOverlay } from './WallAtmosphereOverlay';
 import { WallFilterBar } from './WallFilterBar';
 import { WallPhotoStoryModal } from './WallPhotoStoryModal';
 import { SupportNotificationsBanner } from '@/components/support/SupportNotificationsBanner';
@@ -88,9 +98,9 @@ const ThreeWallStage = dynamic(
     loading: () => (
       <div
         aria-hidden="true"
-        className="w-full aspect-[3/4] rounded-[26px] border border-white/10 bg-[#0b2522] flex items-center justify-center"
+        className="w-full aspect-[3/4] flex items-center justify-center"
       >
-        <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3.5 py-1.5 text-xs font-medium text-[#d2b579]">
+        <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3.5 py-1.5 text-xs font-medium text-[#e4ca90] backdrop-blur-md">
           <SparkIcon size={13} />
           <span>Loading 3D scene...</span>
         </span>
@@ -295,6 +305,66 @@ export function WallExperience({
       ? initialViewMode
       : wall?.layout_key ?? 'wish_tree'
   );
+  const [activeMood, setActiveMood] = React.useState<ThemeKey>(
+    wall?.theme_key ?? 'midnight-lantern'
+  );
+  const [bgPickerOpen, setBgPickerOpen] = React.useState(false);
+  const [savingMood, setSavingMood] = React.useState(false);
+  const [replayKey, setReplayKey] = React.useState(0);
+  const [musicPlaying, setMusicPlaying] = React.useState(false);
+  const musicPlayerRef = React.useRef<AmbientMusicBoxPlayer | null>(null);
+
+  React.useEffect(() => {
+    if (wall?.theme_key) {
+      setActiveMood(wall.theme_key);
+    }
+  }, [wall?.id, wall?.theme_key]);
+
+  React.useEffect(() => {
+    return () => {
+      musicPlayerRef.current?.dispose();
+      musicPlayerRef.current = null;
+    };
+  }, []);
+
+  const handleToggleMusic = React.useCallback(() => {
+    if (!musicPlayerRef.current) {
+      musicPlayerRef.current = new AmbientMusicBoxPlayer();
+    }
+    if (musicPlaying) {
+      musicPlayerRef.current.stop();
+      setMusicPlaying(false);
+    } else {
+      const started = musicPlayerRef.current.start();
+      setMusicPlaying(started);
+    }
+  }, [musicPlaying]);
+
+  const handleSelectMood = React.useCallback(
+    async (nextMood: ThemeKey) => {
+      setActiveMood(nextMood);
+      if (!wall || isSample || !resolvedData?.isCreator || wall.theme_key === nextMood) {
+        return;
+      }
+      setSavingMood(true);
+      try {
+        const response = await fetch(`/api/walls/${encodeURIComponent(wall.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ theme_key: nextMood }),
+        });
+        if (response.ok) {
+          await onRefresh?.();
+        }
+      } catch {
+        // Keep optimistic local mood active even if offline
+      } finally {
+        setSavingMood(false);
+      }
+    },
+    [wall, isSample, resolvedData?.isCreator, onRefresh]
+  );
+
   const {
     mode: stageDimension,
     setMode: setStageDimension,
@@ -508,13 +578,21 @@ export function WallExperience({
   const wrapPine = (content: React.ReactNode) => {
     if (!applyTheme) {
       return (
-        <div className="flex-1 flex flex-col w-full text-[#f5f8f4]">
+        <div
+          data-yw-wall-mood={activeMood}
+          data-yw-wall-scene={sceneLayout}
+          className="relative flex-1 flex flex-col w-full text-[#f5f8f4]"
+        >
           {content}
         </div>
       );
     }
     return (
-      <div className="yw-pine-canvas flex-1 flex flex-col w-full rounded-[28px] overflow-hidden text-[#f5f8f4]">
+      <div
+        data-yw-wall-mood={activeMood}
+        data-yw-wall-scene={sceneLayout}
+        className="yw-pine-canvas relative flex-1 flex flex-col w-full rounded-[28px] overflow-hidden text-[#f5f8f4]"
+      >
         {content}
       </div>
     );
@@ -636,22 +714,31 @@ export function WallExperience({
     filters.month !== 'all' ||
     filters.contentType !== 'all' ||
     filters.search.trim().length > 0;
+  const stageTitle = getSceneStageTitle(wall.recipient_display_name, sceneLayout);
+  const currentMoodMeta = getWallAtmosphere(activeMood);
 
   return wrapPine(
     <div
       className={[
-        'flex-1 flex flex-col justify-between min-h-[100dvh]',
-        applyTheme ? 'pt-6 pb-6' : 'pt-[72px] pb-6',
+        'relative flex-1 flex flex-col justify-between min-h-[100dvh] overflow-x-clip',
+        applyTheme ? 'pt-5 pb-4' : 'pt-[58px] pb-4',
       ].join(' ')}
     >
-      {/* Clean DecoMyTree Top Overlay */}
-      <header className="px-4 text-center space-y-2.5 z-20">
+      {/* Full-bleed seamless sky atmosphere, moon/aurora & drifting snow across entire screen */}
+      <WallAtmosphereOverlay
+        mood={activeMood}
+        layoutKey={sceneLayout}
+        is3dActive={stageDimension === '3d'}
+      />
+
+      {/* Clean Single-Screen DecoMyTree Top Overlay */}
+      <header className="relative px-3.5 text-center space-y-1.5 z-20">
         {isSample ? (
           <div className="flex justify-center">
             <div
               role="group"
               aria-label="Switch sample wall perspective"
-              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/35 p-1 backdrop-blur-md"
+              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/35 p-0.5 backdrop-blur-md"
             >
               <button
                 type="button"
@@ -663,14 +750,14 @@ export function WallExperience({
                   );
                 }}
                 className={[
-                  'inline-flex items-center gap-1 rounded-full px-3 py-1 text-[0.72rem] font-semibold transition-all',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]',
+                  'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold transition-all',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]',
                   sampleMode === 'friend'
                     ? 'bg-[#c74449] text-white shadow-sm'
-                    : 'text-[#c2d4cd] hover:text-white',
+                    : 'text-[#d2e0dc] hover:text-white',
                 ].join(' ')}
               >
-                <LockIcon size={11} />
+                <LockIcon size={10} />
                 <span>Friend View</span>
               </button>
               <button
@@ -678,123 +765,71 @@ export function WallExperience({
                 aria-pressed={sampleMode === 'owner'}
                 onClick={() => setSampleMode('owner')}
                 className={[
-                  'inline-flex items-center gap-1 rounded-full px-3 py-1 text-[0.72rem] font-semibold transition-all',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]',
+                  'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold transition-all',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]',
                   sampleMode === 'owner'
-                    ? 'bg-[#d2b579] text-[#17221d] shadow-sm'
-                    : 'text-[#c2d4cd] hover:text-white',
+                    ? 'bg-[#d2b579] text-[#0c1a24] shadow-sm'
+                    : 'text-[#d2e0dc] hover:text-white',
                 ].join(' ')}
               >
-                <UnlockIcon size={11} />
+                <UnlockIcon size={10} />
                 <span>Owner View</span>
               </button>
             </div>
           </div>
         ) : null}
 
-        <div className="space-y-1">
-          <h1 className="yw-font-display text-[1.65rem] sm:text-[1.85rem] font-semibold tracking-tight text-[#f5f8f4] leading-tight">
-            {wall.title?.trim() || `${wall.recipient_display_name}'s ${MEMORY_YEAR}`}
+        {/* Crisp title ("Teja's tree") + circular ambient music toggle */}
+        <div className="relative flex items-center justify-center px-10">
+          <h1 className="yw-font-display text-[1.6rem] sm:text-[1.8rem] font-semibold tracking-tight text-[#f8fbfa] leading-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)] truncate">
+            {stageTitle}
           </h1>
 
-          {/* Compact gift count & direct page-jump row */}
-          <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[#c2d4cd]">
-            <span className="font-semibold text-[#f5f8f4] tabular-nums">
-              {filteredContributions.length}{' '}
-              {filteredContributions.length === 1 ? 'gift' : 'gifts'}
+          <button
+            type="button"
+            aria-label="Ambient winter music"
+            aria-pressed={musicPlaying}
+            title={musicPlaying ? 'Mute ambient music' : 'Play cozy music'}
+            onClick={handleToggleMusic}
+            className={[
+              'absolute right-0 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]',
+              musicPlaying
+                ? 'border-[#ebd399] bg-[#ebd399]/22 text-[#fff5dc] shadow-[0_0_18px_rgba(235,211,153,0.35)]'
+                : 'border-white/30 bg-black/30 text-[#eef4f2] hover:border-[#ebd399]/75 hover:bg-black/45',
+            ].join(' ')}
+          >
+            <span className={musicPlaying ? 'yw-music-spin inline-flex' : 'inline-flex'}>
+              <MusicNoteIcon size={16} />
             </span>
-
-            {totalPages > 1 ? (
-              <>
-                <span aria-hidden="true" className="opacity-50">
-                  &middot;
-                </span>
-                <label htmlFor="wall-page-jump" className="inline-flex items-center gap-1.5">
-                  <span>Page</span>
-                  <select
-                    id="wall-page-jump"
-                    name="pageJump"
-                    aria-label="Jump to gift page"
-                    value={safePage}
-                    onChange={(e) => setStagePage(Number(e.target.value))}
-                    className="[color-scheme:dark] rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-xs font-semibold text-[#f5f8f4] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
-                  >
-                    {Array.from({ length: totalPages }, (_, idx) => (
-                      <option
-                        key={idx}
-                        value={idx}
-                        className="bg-[#0b2522] text-[#f5f8f4]"
-                      >
-                        {idx + 1}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="tabular-nums">of {totalPages}</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setStagePage((safePage + 1) % totalPages)}
-                  aria-label="Next page of gifts"
-                  className="inline-flex items-center text-[#d2b579] hover:text-[#f5f8f4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] rounded-full p-0.5"
-                >
-                  <ArrowRightIcon size={13} />
-                </button>
-              </>
-            ) : wall.visibility_mode === 'gifts_only' ? (
-              <>
-                <span aria-hidden="true" className="opacity-50">
-                  &middot;
-                </span>
-                <span className="inline-flex items-center gap-1 text-[#d2b579]">
-                  {effectiveIsOwner ? <UnlockIcon size={11} /> : <LockIcon size={11} />}
-                  <span>
-                    {effectiveIsOwner
-                      ? 'Secret notes ON · Tap gifts to unwrap'
-                      : `Secret notes for ${wall.recipient_display_name}`}
-                  </span>
-                </span>
-              </>
-            ) : effectiveIsOwner && !isSample ? (
-              <>
-                <span aria-hidden="true" className="opacity-50">
-                  &middot;
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOwnerActionFeedback(null);
-                    setOwnerToolsOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-full border border-[#d2b579]/40 bg-black/25 px-2.5 py-0.5 text-[0.72rem] font-semibold text-[#e4ca90] hover:border-[#d2b579] transition-colors"
-                >
-                  {wall.visibility_mode === 'creator_only' ? (
-                    <>
-                      <EyeOffIcon size={11} />
-                      <span>Hidden (Only you) · Change</span>
-                    </>
-                  ) : wall.visibility_mode === 'link_can_view' ? (
-                    <>
-                      <UnlockIcon size={11} />
-                      <span>Open to everyone · Change</span>
-                    </>
-                  ) : (
-                    <>
-                      <ClockIcon size={11} />
-                      <span>Surprise reveal · Change</span>
-                    </>
-                  )}
-                </button>
-              </>
-            ) : null}
-          </div>
+          </button>
         </div>
 
-        {/* Compact frosted 3-scene switcher pills (Wall | Tree | House), 3D | 2D toggle, and List button */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+        {/* Clean gift count + Replay pill (no Page 1..6 dropdown clutter) */}
+        <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs text-[#d6e4e0]">
+          <span className="font-semibold text-[#f8fbfa] tabular-nums drop-shadow-[0_1px_6px_rgba(0,0,0,0.4)]">
+            {filteredContributions.length}{' '}
+            {filteredContributions.length === 1 ? 'gift' : 'gifts'}
+          </span>
+
+          {filteredContributions.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setReplayKey((prev) => prev + 1)}
+              className="inline-flex items-center gap-1 rounded-full border border-[#ebd399]/55 bg-black/30 px-2.5 py-0.5 text-[0.72rem] font-semibold text-[#f5e3b3] backdrop-blur-md transition-all hover:border-[#ebd399] hover:bg-black/45 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
+            >
+              <PlayTriangleIcon size={10} />
+              <span>Replay</span>
+            </button>
+          ) : null}
+        </div>
+
+        {/* Single-row compact controls: Wall|Tree|House + 3D|2D + BG Mood + List (zero orphan 2nd row) */}
+        <div className="flex flex-nowrap items-center justify-center gap-1.5 pt-0.5 overflow-x-auto no-scrollbar">
           <div
             role="group"
             aria-label="Switch scene style"
-            className="inline-flex items-center gap-0.5 rounded-full border border-white/15 bg-black/30 p-1 backdrop-blur-md"
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-white/15 bg-black/32 p-0.5 backdrop-blur-md"
           >
             {SCENE_SWITCHER.map(({ id, label, Icon }) => {
               const active = sceneLayout === id;
@@ -805,14 +840,14 @@ export function WallExperience({
                   aria-pressed={active}
                   onClick={() => setSceneLayout(id)}
                   className={[
-                    'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-all',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]',
+                    'inline-flex items-center gap-1 rounded-full px-2 py-1 text-[0.7rem] font-semibold transition-all',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]',
                     active
-                      ? 'bg-white/20 text-[#f5f8f4] border border-[#d2b579]/70 shadow-xs'
-                      : 'text-[#c2d4cd] hover:text-white border border-transparent',
+                      ? 'bg-white/20 text-[#f8fbfa] border border-[#ebd399]/70 shadow-xs'
+                      : 'text-[#d0dfdb] hover:text-white border border-transparent',
                   ].join(' ')}
                 >
-                  <Icon size={12} />
+                  <Icon size={11} />
                   <span>{label}</span>
                 </button>
               );
@@ -823,18 +858,83 @@ export function WallExperience({
             mode={stageDimension}
             onChange={setStageDimension}
             disabled3d={webglFailed}
+            size="xs"
+            className="shrink-0"
           />
 
+          {/* Compact circular Background & Tree Mood picker trigger */}
+          <button
+            type="button"
+            aria-expanded={bgPickerOpen}
+            aria-label={`Change background and tree mood (${currentMoodMeta.label})`}
+            title={`Background: ${currentMoodMeta.label}`}
+            onClick={() => setBgPickerOpen((prev) => !prev)}
+            className={[
+              'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition-all',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]',
+              bgPickerOpen
+                ? 'border-[#ebd399] bg-white/20 shadow-xs'
+                : 'border-white/20 bg-black/35 hover:border-[#ebd399]/70',
+            ].join(' ')}
+          >
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 rounded-full border border-white/60 shadow-inner"
+              style={{
+                background: `linear-gradient(135deg, ${currentMoodMeta.previewSwatches[0]} 0%, ${currentMoodMeta.previewSwatches[1]} 55%, ${currentMoodMeta.previewSwatches[2]} 100%)`,
+              }}
+            />
+          </button>
+
+          {/* Compact List icon button keeping all controls neatly on 1 row */}
           <button
             type="button"
             onClick={() => setRewindDrawerOpen(true)}
-            aria-label="Open accessible list and 2026 Rewind"
-            className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/30 px-2.5 py-1 text-xs font-semibold text-[#c2d4cd] hover:text-white hover:border-[#d2b579]/60 backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+            aria-label="Open accessible gift list and 2026 Rewind"
+            title="Gift list & Rewind"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/20 bg-black/35 text-[#d7e5e0] hover:text-white hover:border-[#ebd399]/70 backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
           >
-            <ListIcon size={12} />
-            <span>List</span>
+            <ListIcon size={13} />
           </button>
         </div>
+
+        {/* Collapsible 5-mood Background & Tree Color selector tray */}
+        {bgPickerOpen ? (
+          <div
+            role="group"
+            aria-label="Choose wall background and tree color mood"
+            className="mx-auto inline-flex flex-wrap items-center justify-center gap-1 rounded-full border border-white/18 bg-black/45 px-2 py-1 backdrop-blur-lg shadow-lg yw-pop-in"
+          >
+            {WALL_ATMOSPHERE_LIST.map((moodItem) => {
+              const selected = activeMood === moodItem.key;
+              return (
+                <button
+                  key={moodItem.key}
+                  type="button"
+                  disabled={savingMood}
+                  aria-pressed={selected}
+                  onClick={() => void handleSelectMood(moodItem.key)}
+                  className={[
+                    'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.68rem] font-semibold yw-font-display transition-all',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]',
+                    selected
+                      ? 'bg-[#ebd399] text-[#0c1a24] shadow-xs'
+                      : 'text-[#dce8e4] hover:bg-white/12 hover:text-white',
+                  ].join(' ')}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-3 w-3 rounded-full border border-white/55 shrink-0"
+                    style={{
+                      background: `linear-gradient(135deg, ${moodItem.previewSwatches[0]} 0%, ${moodItem.previewSwatches[2]} 100%)`,
+                    }}
+                  />
+                  <span>{moodItem.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
 
         {demoToast ? (
           <div className="text-left pt-1">
@@ -850,7 +950,7 @@ export function WallExperience({
 
         {hasActiveFilter ? (
           <div className="flex items-center justify-center gap-2 pt-0.5">
-            <span className="text-[0.72rem] text-[#d2b579]">
+            <span className="text-[0.72rem] text-[#ebd399]">
               Filtered view active ({filteredContributions.length} of {contributions.length})
             </span>
             <button
@@ -866,7 +966,7 @@ export function WallExperience({
 
       {/* Optional compact Surprise Reveal Banner */}
       {resolvedData.revealAt || wall.reveal_at ? (
-        <div className="px-4 pt-2 z-20">
+        <div className="relative px-4 pt-1.5 z-20">
           <SurpriseRevealBanner
             recipientName={wall.recipient_display_name}
             revealAt={resolvedData.revealAt ?? wall.reveal_at}
@@ -880,7 +980,7 @@ export function WallExperience({
 
       {/* Owner-only in-app support update notification (never fetched for friends/visitors) */}
       {resolvedData.isCreator && !isSample ? (
-        <div className="px-4 pt-2 z-20">
+        <div className="relative px-4 pt-1.5 z-20">
           <SupportNotificationsBanner
             context="wall"
             currentWallSlug={wall.random_slug}
@@ -888,104 +988,113 @@ export function WallExperience({
         </div>
       ) : null}
 
-      {/* Full-Bleed Center Scene Stage: 3D (default) or classic 2D */}
-      <div className="relative my-auto py-1 px-2 sm:px-0">
-        {(() => {
-          const emptyEyebrow = hasActiveFilter
-            ? 'Filtered view'
-            : resolvedData.isCreator && !isSample
-              ? 'Waiting for friends'
-              : undefined;
-          const emptyTitle = hasActiveFilter
-            ? 'No matching gifts'
-            : resolvedData.isCreator && !isSample
-              ? 'No gifts hanging yet'
-              : undefined;
-          const emptyDescription = hasActiveFilter
-            ? 'Clear your filters to see all gifts on this wall.'
-            : resolvedData.isCreator && !isSample
-              ? 'Share your link with friends so they can hang free shining gifts, chocolates, and secret notes!'
-              : undefined;
-          const emptyAction = hasActiveFilter ? (
-            <Button
-              type="button"
-              variant="glass"
-              size="sm"
-              onClick={() => setFilters(INITIAL_WALL_FILTERS)}
-            >
-              Show all gifts
-            </Button>
-          ) : isSample ? (
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => setDemoModalOpen(true)}
-            >
-              Hang a free gift
-            </Button>
-          ) : resolvedData.isCreator ? (
-            <Button
-              type="button"
-              variant="glass"
-              size="sm"
-              onClick={() => setShareOpen(true)}
-            >
-              Share with friends
-            </Button>
-          ) : wall.is_accepting_contributions ? (
-            <Link
-              href={`/w/${wall.random_slug}/contribute`}
-              className={buttonClasses({ variant: 'primary', size: 'sm' })}
-            >
-              Hang the first gift
-            </Link>
-          ) : undefined;
+      {/* Full-Bleed Seamless Center Scene Stage: 3D (default) or classic 2D */}
+      <div className="relative z-10 flex-1 flex items-center justify-center w-full py-0.5">
+        <div className="w-full max-w-[420px] mx-auto">
+          {(() => {
+            const emptyEyebrow = hasActiveFilter
+              ? 'Filtered view'
+              : resolvedData.isCreator && !isSample
+                ? 'Waiting for friends'
+                : undefined;
+            const emptyTitle = hasActiveFilter
+              ? 'No matching gifts'
+              : resolvedData.isCreator && !isSample
+                ? 'No gifts hanging yet'
+                : undefined;
+            const emptyDescription = hasActiveFilter
+              ? 'Clear your filters to see all gifts on this wall.'
+              : resolvedData.isCreator && !isSample
+                ? 'Share your link with friends so they can hang free shining gifts, chocolates, and secret notes!'
+                : undefined;
+            const emptyAction = hasActiveFilter ? (
+              <Button
+                type="button"
+                variant="glass"
+                size="sm"
+                onClick={() => setFilters(INITIAL_WALL_FILTERS)}
+              >
+                Show all gifts
+              </Button>
+            ) : isSample ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => setDemoModalOpen(true)}
+              >
+                Hang a free gift
+              </Button>
+            ) : resolvedData.isCreator ? (
+              <Button
+                type="button"
+                variant="glass"
+                size="sm"
+                onClick={() => setShareOpen(true)}
+              >
+                Share with friends
+              </Button>
+            ) : wall.is_accepting_contributions ? (
+              <Link
+                href={`/w/${wall.random_slug}/contribute`}
+                className={buttonClasses({ variant: 'primary', size: 'sm' })}
+              >
+                Hang the first gift
+              </Link>
+            ) : undefined;
 
-          if (stageDimension === '3d') {
+            if (stageDimension === '3d') {
+              return (
+                <ThreeWallStage
+                  layoutKey={sceneLayout}
+                  topperKey={wall.topper_key ?? 'star'}
+                  mood={activeMood}
+                  seamless
+                  replayKey={replayKey}
+                  hideTopControls
+                  recipientName={wall.recipient_display_name}
+                  gifts={pageThreeGifts}
+                  selectedId={selectedGiftId}
+                  totalPages={totalPages}
+                  currentPage={safePage}
+                  onPageChange={setStagePage}
+                  onSelectGift={(giftId) => setSelectedGiftId(giftId)}
+                  onWebGLUnavailable={handleWebGLUnavailable}
+                  enableWheelZoom
+                  className="w-full aspect-[3/4]"
+                  emptyEyebrow={emptyEyebrow}
+                  emptyTitle={emptyTitle}
+                  emptyDescription={emptyDescription}
+                  emptyAction={emptyAction}
+                />
+              );
+            }
+
             return (
-              <ThreeWallStage
+              <CuteWallStage
                 layoutKey={sceneLayout}
                 topperKey={wall.topper_key ?? 'star'}
+                mood={activeMood}
+                seamless
+                replayKey={replayKey}
                 recipientName={wall.recipient_display_name}
-                gifts={pageThreeGifts}
+                contributions={filteredContributions}
                 selectedId={selectedGiftId}
-                totalPages={totalPages}
-                currentPage={safePage}
+                page={safePage}
                 onPageChange={setStagePage}
-                onSelectGift={(giftId) => setSelectedGiftId(giftId)}
-                onWebGLUnavailable={handleWebGLUnavailable}
-                enableWheelZoom
-                className="w-full aspect-[3/4]"
+                onSelectGift={(gift) => setSelectedGiftId(gift.id)}
                 emptyEyebrow={emptyEyebrow}
                 emptyTitle={emptyTitle}
                 emptyDescription={emptyDescription}
                 emptyAction={emptyAction}
               />
             );
-          }
-
-          return (
-            <CuteWallStage
-              layoutKey={sceneLayout}
-              topperKey={wall.topper_key ?? 'star'}
-              recipientName={wall.recipient_display_name}
-              contributions={filteredContributions}
-              selectedId={selectedGiftId}
-              page={safePage}
-              onPageChange={setStagePage}
-              onSelectGift={(gift) => setSelectedGiftId(gift.id)}
-              emptyEyebrow={emptyEyebrow}
-              emptyTitle={emptyTitle}
-              emptyDescription={emptyDescription}
-              emptyAction={emptyAction}
-            />
-          );
-        })()}
+          })()}
+        </div>
       </div>
 
-      {/* Clean DecoMyTree Floating Bottom Actions */}
-      <footer className="px-4 pt-2 pb-1 space-y-2.5 text-center z-20">
+      {/* Clean DecoMyTree Floating Bottom Actions (fits neatly on 1 phone screen) */}
+      <footer className="relative px-4 pt-1 pb-1 space-y-2 text-center z-20">
         {resolvedData.isCreator && !isSample ? (
           <>
             <Button
@@ -1000,26 +1109,22 @@ export function WallExperience({
               Share my wall
             </Button>
 
-            <Button
-              type="button"
-              variant="gold"
-              size="md"
-              fullWidth
-              leftIcon={<StoryCardIcon size={16} />}
-              onClick={() => setWallPhotoStoryOpen(true)}
-            >
-              {contributions.length > 0
-                ? `Share Wall Photo on Insta (${contributions.length} ${
-                    contributions.length === 1 ? 'gift' : 'gifts'
-                  }!)`
-                : 'Share Wall Photo on Insta Story'}
-            </Button>
-
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
+            <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setWallPhotoStoryOpen(true)}
+                className="inline-flex items-center gap-1 font-semibold text-[#ebd399] underline underline-offset-4 hover:text-[#ffffff] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90] rounded"
+              >
+                <StoryCardIcon size={12} />
+                <span>Insta Story</span>
+              </button>
+              <span aria-hidden="true" className="text-white/30">
+                &middot;
+              </span>
               <button
                 type="button"
                 onClick={() => setOwnerToolsOpen(true)}
-                className="font-semibold text-[#f5f8f4] underline underline-offset-4 hover:text-[#d2b579] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] rounded"
+                className="font-semibold text-[#f5f8f4] underline underline-offset-4 hover:text-[#ebd399] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90] rounded"
               >
                 Manage &amp; Poster
               </button>
@@ -1029,9 +1134,9 @@ export function WallExperience({
               <button
                 type="button"
                 onClick={() => setRewindDrawerOpen(true)}
-                className="inline-flex items-center gap-1 font-medium text-[#c2d4cd] hover:text-[#f5f8f4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] rounded"
+                className="inline-flex items-center gap-1 font-medium text-[#d2e0dc] hover:text-[#f5f8f4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90] rounded"
               >
-                <span>{MEMORY_YEAR} Rewind &amp; List</span>
+                <span>Rewind &amp; List</span>
                 <ChevronDownIcon size={13} />
               </button>
             </div>
@@ -1064,31 +1169,31 @@ export function WallExperience({
                 <ArrowRightIcon size={17} />
               </Link>
             ) : (
-              <p className="text-xs font-medium text-[#c2d4cd]">
+              <p className="text-xs font-medium text-[#d2e0dc]">
                 Submissions on this wall are currently closed.
               </p>
             )}
 
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
-              {wall.visibility_mode === 'gifts_only' ? (
+            <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 text-xs">
+              <Link
+                href="/create"
+                className="font-semibold text-[#f5f8f4] underline underline-offset-4 hover:text-[#ebd399] transition-colors"
+              >
+                Create my {sceneLayout === 'wish_tree' ? 'tree' : sceneLayout === 'constellation' ? 'house' : 'wall'}
+              </Link>
+              {wall.visibility_mode === 'gifts_only' && !isSample ? (
                 <>
-                  <Link
-                    href={`/auth?next=${encodeURIComponent(`/w/${wall.random_slug}`)}`}
-                    className="font-semibold text-[#d2b579] underline underline-offset-4 hover:text-[#f5f8f4] transition-colors"
-                  >
-                    Are you the owner? Sign in to unwrap
-                  </Link>
                   <span aria-hidden="true" className="text-white/30">
                     &middot;
                   </span>
+                  <Link
+                    href={`/auth?next=${encodeURIComponent(`/w/${wall.random_slug}`)}`}
+                    className="font-semibold text-[#ebd399] underline underline-offset-4 hover:text-[#f5f8f4] transition-colors"
+                  >
+                    Owner sign in
+                  </Link>
                 </>
               ) : null}
-              <Link
-                href="/create"
-                className="font-semibold text-[#f5f8f4] underline underline-offset-4 hover:text-[#d2b579] transition-colors"
-              >
-                Deco my own wall
-              </Link>
               {isSample ? (
                 <>
                   <span aria-hidden="true" className="text-white/30">
@@ -1097,10 +1202,10 @@ export function WallExperience({
                   <button
                     type="button"
                     onClick={() => setWallPhotoStoryOpen(true)}
-                    className="inline-flex items-center gap-1 font-semibold text-[#d2b579] underline underline-offset-4 hover:text-[#f5f8f4] transition-colors"
+                    className="inline-flex items-center gap-1 font-semibold text-[#ebd399] underline underline-offset-4 hover:text-[#f5f8f4] transition-colors"
                   >
                     <StoryCardIcon size={12} />
-                    <span>Wall Photo Story ({contributions.length})</span>
+                    <span>Story Card</span>
                   </button>
                 </>
               ) : null}
@@ -1110,9 +1215,9 @@ export function WallExperience({
               <button
                 type="button"
                 onClick={() => setRewindDrawerOpen(true)}
-                className="inline-flex items-center gap-1 font-medium text-[#c2d4cd] hover:text-[#f5f8f4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] rounded"
+                className="inline-flex items-center gap-1 font-medium text-[#d2e0dc] hover:text-[#f5f8f4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90] rounded"
               >
-                <span>{MEMORY_YEAR} Rewind &amp; Accessible List</span>
+                <span>Rewind &amp; List</span>
                 <ChevronDownIcon size={13} />
               </button>
             </div>

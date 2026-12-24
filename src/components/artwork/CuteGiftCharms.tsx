@@ -67,7 +67,8 @@ export interface CuteGiftCharmProps extends Omit<React.SVGProps<SVGSVGElement>, 
   title?: string;
 }
 
-const INK = '#3B2834';
+const INK = 'rgba(104, 72, 86, 0.32)';
+const FACE_INK = '#4A313D';
 const SHIMMER_STYLE: React.CSSProperties = {
   transformBox: 'fill-box',
   transformOrigin: 'center',
@@ -817,11 +818,11 @@ export function CuteGiftCharm({
           <rect x="36" y="36" width="9.5" height="6.5" rx="3" fill="#FFF4F7" stroke={INK} strokeWidth="1.5" />
           <rect x="44" y="33.5" width="8" height="6" rx="2.8" fill="#FFFDF9" stroke={INK} strokeWidth="1.5" />
           {/* Cute kawaii face on mug */}
-          <circle cx="29.5" cy="58" r="2.2" fill={INK} />
-          <circle cx="44.5" cy="58" r="2.2" fill={INK} />
+          <circle cx="29.5" cy="58" r="2.2" fill={FACE_INK} />
+          <circle cx="44.5" cy="58" r="2.2" fill={FACE_INK} />
           <circle cx="28.8" cy="57.2" r="0.8" fill="#FFFFFF" />
           <circle cx="43.8" cy="57.2" r="0.8" fill="#FFFFFF" />
-          <path d="M34 60.5C35.2 62.6 38.8 62.6 40 60.5" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M34 60.5C35.2 62.6 38.8 62.6 40 60.5" stroke={FACE_INK} strokeWidth="1.8" strokeLinecap="round" />
           <ellipse cx="25.5" cy="61" rx="3.2" ry="1.8" fill="#F8A3B3" fillOpacity="0.72" />
           <ellipse cx="48.5" cy="61" rx="3.2" ry="1.8" fill="#F8A3B3" fillOpacity="0.72" />
           {/* Mug gloss */}
@@ -934,11 +935,11 @@ export function CuteGiftCharm({
           <ellipse cx="40" cy="43" rx="19" ry="16.5" fill={`url(#${g1})`} stroke={INK} strokeWidth="2.2" />
           {/* Cream snout */}
           <ellipse cx="40" cy="48" rx="8.2" ry="6.2" fill="#FFF4E5" stroke="#C59164" strokeWidth="1.2" />
-          <ellipse cx="40" cy="45.8" rx="3" ry="2.1" fill={INK} />
-          <path d="M36.5 50C38 51.8 42 51.8 43.5 50" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+          <ellipse cx="40" cy="45.8" rx="3" ry="2.1" fill={FACE_INK} />
+          <path d="M36.5 50C38 51.8 42 51.8 43.5 50" stroke={FACE_INK} strokeWidth="1.6" strokeLinecap="round" />
           {/* Shiny eyes + rosy blush cheeks */}
-          <circle cx="31.5" cy="41.5" r="2.5" fill={INK} />
-          <circle cx="48.5" cy="41.5" r="2.5" fill={INK} />
+          <circle cx="31.5" cy="41.5" r="2.5" fill={FACE_INK} />
+          <circle cx="48.5" cy="41.5" r="2.5" fill={FACE_INK} />
           <circle cx="30.8" cy="40.6" r="0.9" fill="#FFFFFF" />
           <circle cx="47.8" cy="40.6" r="0.9" fill="#FFFFFF" />
           <ellipse cx="26.5" cy="46.5" rx="3.5" ry="2" fill="#F79AB0" fillOpacity="0.72" />
@@ -1171,9 +1172,9 @@ export function CuteGiftCharm({
             strokeLinejoin="round"
           />
           {/* Sleepy happy face on crescent */}
-          <path d="M27.5 52C29 50 31.5 50 33 52" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+          <path d="M27.5 52C29 50 31.5 50 33 52" stroke={FACE_INK} strokeWidth="2" strokeLinecap="round" />
           <ellipse cx="29" cy="56.5" rx="3.2" ry="1.8" fill="#F596A8" fillOpacity="0.72" />
-          <path d="M32 58.5C33.5 60 36 60 37.5 58.5" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M32 58.5C33.5 60 36 60 37.5 58.5" stroke={FACE_INK} strokeWidth="1.6" strokeLinecap="round" />
           {/* Gloss curve */}
           <path d="M31 31C26.5 35.5 24 41.5 23.8 47" stroke="#FFFFFF" strokeOpacity="0.7" strokeWidth="2.6" strokeLinecap="round" />
           {/* Tiny dangling charm star */}
@@ -1199,11 +1200,11 @@ export function CuteGiftCharm({
             strokeLinejoin="round"
           />
           {/* Cute kawaii eyes + rosy cheeks */}
-          <circle cx="34.5" cy="46.5" r="2.2" fill={INK} />
-          <circle cx="45.5" cy="46.5" r="2.2" fill={INK} />
+          <circle cx="34.5" cy="46.5" r="2.2" fill={FACE_INK} />
+          <circle cx="45.5" cy="46.5" r="2.2" fill={FACE_INK} />
           <circle cx="33.8" cy="45.7" r="0.8" fill="#FFFFFF" />
           <circle cx="44.8" cy="45.7" r="0.8" fill="#FFFFFF" />
-          <path d="M37.5 50.5C38.7 52.3 41.3 52.3 42.5 50.5" stroke={INK} strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M37.5 50.5C38.7 52.3 41.3 52.3 42.5 50.5" stroke={FACE_INK} strokeWidth="1.7" strokeLinecap="round" />
           <ellipse cx="30.5" cy="50" rx="3" ry="1.7" fill="#F792A7" fillOpacity="0.72" />
           <ellipse cx="49.5" cy="50" rx="3" ry="1.7" fill="#F792A7" fillOpacity="0.72" />
           {/* Glossy highlight */}
@@ -1229,12 +1230,12 @@ export function CuteGiftCharm({
           {/* Prism facet reflection planes */}
           <path d="M25 43L34 36L46 36L55 43" stroke="#FFFFFF" strokeOpacity="0.82" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           {/* Sparkly kawaii eyes, pink nose & cheeks */}
-          <circle cx="33" cy="48" r="2.4" fill={INK} />
-          <circle cx="47" cy="48" r="2.4" fill={INK} />
+          <circle cx="33" cy="48" r="2.4" fill={FACE_INK} />
+          <circle cx="47" cy="48" r="2.4" fill={FACE_INK} />
           <circle cx="32.2" cy="47.2" r="0.9" fill="#FFFFFF" />
           <circle cx="46.2" cy="47.2" r="0.9" fill="#FFFFFF" />
           <ellipse cx="40" cy="50.5" rx="2" ry="1.4" fill="#E8729A" />
-          <path d="M37.5 53C38.8 54.4 41.2 54.4 42.5 53" stroke={INK} strokeWidth="1.5" strokeLinecap="round" />
+          <path d="M37.5 53C38.8 54.4 41.2 54.4 42.5 53" stroke={FACE_INK} strokeWidth="1.5" strokeLinecap="round" />
           <ellipse cx="28" cy="51.5" rx="3.2" ry="1.8" fill="#F8A1BE" fillOpacity="0.72" />
           <ellipse cx="52" cy="51.5" rx="3.2" ry="1.8" fill="#F8A1BE" fillOpacity="0.72" />
           {/* Tiny golden ribbon bow at neck */}
@@ -1275,10 +1276,10 @@ export function CuteGiftCharm({
           <path d="M29 33C33 30 39 29.5 44 30.5" stroke="#FFFFFF" strokeOpacity="0.72" strokeWidth="2.4" strokeLinecap="round" />
           {/* Cream snout & happy kawaii face */}
           <ellipse cx="40" cy="47.5" rx="7.8" ry="5.8" fill="#FFF7F2" stroke="#D18E98" strokeWidth="1.2" />
-          <ellipse cx="40" cy="45.5" rx="2.7" ry="1.9" fill={INK} />
-          <path d="M36.8 49.4C38.2 51 41.8 51 43.2 49.4" stroke={INK} strokeWidth="1.5" strokeLinecap="round" />
-          <circle cx="31.5" cy="41.5" r="2.4" fill={INK} />
-          <circle cx="48.5" cy="41.5" r="2.4" fill={INK} />
+          <ellipse cx="40" cy="45.5" rx="2.7" ry="1.9" fill={FACE_INK} />
+          <path d="M36.8 49.4C38.2 51 41.8 51 43.2 49.4" stroke={FACE_INK} strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="31.5" cy="41.5" r="2.4" fill={FACE_INK} />
+          <circle cx="48.5" cy="41.5" r="2.4" fill={FACE_INK} />
           <circle cx="30.8" cy="40.6" r="0.9" fill="#FFFFFF" />
           <circle cx="47.8" cy="40.6" r="0.9" fill="#FFFFFF" />
           <ellipse cx="26.5" cy="46.2" rx="3.4" ry="1.8" fill="#FF85A1" fillOpacity="0.7" />
@@ -1364,11 +1365,11 @@ export function CuteGiftCharm({
             strokeLinejoin="round"
           />
           {/* Cute joyful face on shooting star */}
-          <circle cx="43.5" cy="42.5" r="2.1" fill={INK} />
-          <circle cx="52.5" cy="42.5" r="2.1" fill={INK} />
+          <circle cx="43.5" cy="42.5" r="2.1" fill={FACE_INK} />
+          <circle cx="52.5" cy="42.5" r="2.1" fill={FACE_INK} />
           <circle cx="42.9" cy="41.8" r="0.8" fill="#FFFFFF" />
           <circle cx="51.9" cy="41.8" r="0.8" fill="#FFFFFF" />
-          <path d="M46 46C47 47.6 49 47.6 50 46" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M46 46C47 47.6 49 47.6 50 46" stroke={FACE_INK} strokeWidth="1.6" strokeLinecap="round" />
           <ellipse cx="40" cy="45.5" rx="2.6" ry="1.5" fill="#F88EA8" fillOpacity="0.72" />
           <ellipse cx="56" cy="45.5" rx="2.6" ry="1.5" fill="#F88EA8" fillOpacity="0.72" />
           {/* Trailing starlight specks */}
@@ -1546,7 +1547,7 @@ export function CuteWrappedGiftIcon({
         {/* Tiny heart keyhole */}
         <path
           d="M18 24.5C18 24.5 13.5 21.5 13.5 18.8C13.5 17.3 14.6 16.2 16 16.2C16.9 16.2 17.6 16.7 18 17.5C18.4 16.7 19.1 16.2 20 16.2C21.4 16.2 22.5 17.3 22.5 18.8C22.5 21.5 18 24.5 18 24.5Z"
-          fill={INK}
+          fill={FACE_INK}
         />
       </g>
 

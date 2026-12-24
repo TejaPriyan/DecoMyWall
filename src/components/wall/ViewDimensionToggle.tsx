@@ -58,7 +58,7 @@ export function ViewDimensionToggle({
   size = 'xs',
   className = '',
 }: ViewDimensionToggleProps) {
-  const padClass = size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-2.5 py-1 text-[0.7rem]';
+  const padClass = size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-2 py-1 text-[0.68rem]';
 
   return (
     <div

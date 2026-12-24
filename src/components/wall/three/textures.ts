@@ -38,7 +38,77 @@ export interface SharedTextureBundle {
   wood: THREE.CanvasTexture;
   aurora: THREE.CanvasTexture;
   clayNoise: THREE.CanvasTexture;
+  paintSky: (stops: readonly [string, string, string, string]) => void;
+  paintAurora: (stops: readonly [string, string, string, string]) => void;
+  paintWallpaper: (base: string, stripe: string, dot: string) => void;
   dispose: () => void;
+}
+
+function drawSkyOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  stops: readonly [string, string, string, string]
+): void {
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, stops[0]);
+  grad.addColorStop(0.42, stops[1]);
+  grad.addColorStop(0.76, stops[2]);
+  grad.addColorStop(1, stops[3]);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function drawWallpaperOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  base: string,
+  stripe: string,
+  dot: string
+): void {
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, w, w);
+  ctx.fillStyle = stripe;
+  for (let x = 0; x < w; x += 64) {
+    ctx.fillRect(x, 0, 30, w);
+  }
+  ctx.fillStyle = dot;
+  for (let i = 0; i < 16; i += 1) {
+    ctx.beginPath();
+    ctx.arc(
+      (i % 4) * 64 + 47,
+      ((i / 4) | 0) * 64 + 16 + (i % 2) * 32,
+      3.4,
+      0,
+      TAU
+    );
+    ctx.fill();
+  }
+}
+
+function drawAuroraOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  stops: readonly [string, string, string, string]
+): void {
+  const rand = createSeededRandom(908172);
+  ctx.clearRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 2) {
+    const wave =
+      h * 0.56 +
+      Math.sin((x / w) * TAU * 3) * 34 +
+      Math.sin((x / w) * TAU * 7) * 16;
+    const grad = ctx.createLinearGradient(0, wave - 120, 0, wave + 40);
+    grad.addColorStop(0, stops[0]);
+    grad.addColorStop(0.55, stops[1]);
+    grad.addColorStop(0.8, stops[2]);
+    grad.addColorStop(1, stops[3]);
+    ctx.globalAlpha = 0.38 + rand() * 0.52;
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, wave - 120, 2, 160);
+  }
+  ctx.globalAlpha = 1;
 }
 
 export function createSharedTextures(maxAnisotropy: number): SharedTextureBundle {
@@ -49,13 +119,7 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextureBundle
     128,
     256,
     (ctx, w, h) => {
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#071429');
-      grad.addColorStop(0.45, '#133146');
-      grad.addColorStop(0.75, '#274f63');
-      grad.addColorStop(1, '#0b2522');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
+      drawSkyOnCanvas(ctx, w, h, ['#061326', '#102D50', '#1E4970', '#0A1B33']);
     },
     { anisotropy: 1 }
   );
@@ -120,24 +184,7 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextureBundle
     256,
     256,
     (ctx, w) => {
-      ctx.fillStyle = '#3f6a5d';
-      ctx.fillRect(0, 0, w, w);
-      ctx.fillStyle = '#4c7a6c';
-      for (let x = 0; x < w; x += 64) {
-        ctx.fillRect(x, 0, 30, w);
-      }
-      ctx.fillStyle = 'rgba(243, 226, 196, 0.62)';
-      for (let i = 0; i < 16; i += 1) {
-        ctx.beginPath();
-        ctx.arc(
-          (i % 4) * 64 + 47,
-          ((i / 4) | 0) * 64 + 16 + (i % 2) * 32,
-          3.4,
-          0,
-          TAU
-        );
-        ctx.fill();
-      }
+      drawWallpaperOnCanvas(ctx, w, '#3f6a5d', '#4c7a6c', 'rgba(243, 226, 196, 0.62)');
     },
     { anisotropy }
   );
@@ -165,21 +212,12 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextureBundle
     512,
     256,
     (ctx, w, h) => {
-      for (let x = 0; x < w; x += 2) {
-        const wave =
-          h * 0.56 +
-          Math.sin((x / w) * TAU * 3) * 34 +
-          Math.sin((x / w) * TAU * 7) * 16;
-        const grad = ctx.createLinearGradient(0, wave - 120, 0, wave + 40);
-        grad.addColorStop(0, 'rgba(122, 92, 255, 0)');
-        grad.addColorStop(0.55, 'rgba(78, 224, 182, 0.36)');
-        grad.addColorStop(0.8, 'rgba(120, 212, 232, 0.22)');
-        grad.addColorStop(1, 'rgba(70, 224, 176, 0)');
-        ctx.globalAlpha = 0.38 + rand() * 0.52;
-        ctx.fillStyle = grad;
-        ctx.fillRect(x, wave - 120, 2, 160);
-      }
-      ctx.globalAlpha = 1;
+      drawAuroraOnCanvas(ctx, w, h, [
+        'rgba(122, 92, 255, 0)',
+        'rgba(78, 224, 182, 0.36)',
+        'rgba(120, 212, 232, 0.22)',
+        'rgba(70, 224, 176, 0)',
+      ]);
     },
     { anisotropy: 1 }
   );
@@ -203,6 +241,33 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextureBundle
   clayNoise.wrapS = THREE.RepeatWrapping;
   clayNoise.wrapT = THREE.RepeatWrapping;
 
+  const paintSky = (stops: readonly [string, string, string, string]) => {
+    const canvas = sky.image as HTMLCanvasElement | undefined;
+    const ctx = canvas?.getContext('2d');
+    if (canvas && ctx) {
+      drawSkyOnCanvas(ctx, canvas.width, canvas.height, stops);
+      sky.needsUpdate = true;
+    }
+  };
+
+  const paintAurora = (stops: readonly [string, string, string, string]) => {
+    const canvas = aurora.image as HTMLCanvasElement | undefined;
+    const ctx = canvas?.getContext('2d');
+    if (canvas && ctx) {
+      drawAuroraOnCanvas(ctx, canvas.width, canvas.height, stops);
+      aurora.needsUpdate = true;
+    }
+  };
+
+  const paintWallpaper = (base: string, stripe: string, dot: string) => {
+    const canvas = wallpaper.image as HTMLCanvasElement | undefined;
+    const ctx = canvas?.getContext('2d');
+    if (canvas && ctx) {
+      drawWallpaperOnCanvas(ctx, canvas.width, base, stripe, dot);
+      wallpaper.needsUpdate = true;
+    }
+  };
+
   const all = [sky, glow, snowFlake, cork, wallpaper, wood, aurora, clayNoise];
 
   return {
@@ -214,6 +279,9 @@ export function createSharedTextures(maxAnisotropy: number): SharedTextureBundle
     wood,
     aurora,
     clayNoise,
+    paintSky,
+    paintAurora,
+    paintWallpaper,
     dispose: () => {
       for (const t of all) {
         t.dispose();
@@ -273,28 +341,58 @@ export function createNamePillSprite(
 
     ctx.clearRect(0, 0, canvasW, canvasH);
 
-    // High-contrast deep pine pill fill (or crimson when selected)
+    // Luminous frosted slate pill fill so both white text and dark glyphs/emojis remain crisp
     ctx.beginPath();
     ctx.roundRect(pillX, pillY, pillW, pillH, radius);
-    ctx.fillStyle = options.isSelected
-      ? '#c74449'
-      : 'rgba(6, 22, 19, 0.96)';
+    if (options.isSelected) {
+      ctx.fillStyle = '#c74449';
+    } else {
+      const fillGrad = ctx.createLinearGradient(0, pillY, 0, pillY + pillH);
+      fillGrad.addColorStop(0, 'rgba(48, 70, 84, 0.94)');
+      fillGrad.addColorStop(1, 'rgba(24, 40, 52, 0.96)');
+      ctx.fillStyle = fillGrad;
+    }
     ctx.fill();
 
-    // Crisp luminous gold rim for instant readability against busy gifts/lights
-    ctx.lineWidth = options.isSelected ? 6 : 4.5;
+    // Subtle warm pearl rim for instant readability against busy gifts/snow/lights
+    ctx.lineWidth = options.isSelected ? 6 : 4;
     ctx.strokeStyle = options.isSelected
       ? '#ffe4b5'
-      : 'rgba(232, 206, 146, 0.82)';
+      : 'rgba(246, 236, 212, 0.78)';
     ctx.stroke();
+
+    // Inner soft top highlight arc
+    if (!options.isSelected) {
+      ctx.beginPath();
+      ctx.roundRect(pillX + 4, pillY + 4, pillW - 8, pillH / 2 - 4, radius);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.fill();
+    }
 
     ctx.font = fontSpec;
     ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetY = 2;
 
     const textY = canvasH / 2 + 2;
+
+    const drawReadableLabel = (text: string, x: number, align: CanvasTextAlign) => {
+      ctx.textAlign = align;
+      // Soft light backing halo keeps dark emoji symbols visible against the frosted pill
+      ctx.save();
+      ctx.shadowColor = 'rgba(255, 255, 255, 0.42)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(text, x, textY, maxTextW);
+      ctx.restore();
+
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(text, x, textY, maxTextW);
+      ctx.restore();
+    };
 
     if (options.isSealed) {
       const groupW = lockSize + lockGap + textW;
@@ -304,8 +402,8 @@ export function createNamePillSprite(
       ctx.shadowBlur = 0;
       ctx.shadowOffsetY = 0;
       ctx.translate(startX + lockSize / 2, canvasH / 2 + 1);
-      ctx.strokeStyle = options.isSelected ? '#fff6dc' : '#f0d48f';
-      ctx.fillStyle = options.isSelected ? '#fff6dc' : '#f0d48f';
+      ctx.strokeStyle = options.isSelected ? '#fff6dc' : '#f3d997';
+      ctx.fillStyle = options.isSelected ? '#fff6dc' : '#f3d997';
       ctx.lineWidth = 4.6;
       // Shackle
       ctx.beginPath();
@@ -317,13 +415,9 @@ export function createNamePillSprite(
       ctx.fill();
       ctx.restore();
 
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'left';
-      ctx.fillText(safeLabel, startX + lockSize + lockGap, textY, maxTextW);
+      drawReadableLabel(safeLabel, startX + lockSize + lockGap, 'left');
     } else {
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'center';
-      ctx.fillText(safeLabel, canvasW / 2, textY, maxTextW);
+      drawReadableLabel(safeLabel, canvasW / 2, 'center');
     }
   }
 

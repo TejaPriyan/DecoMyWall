@@ -50,6 +50,9 @@ export {
   UserIcon,
   GoogleGlyphIcon,
   StoryCardIcon,
+  MusicNoteIcon,
+  PlayTriangleIcon,
+  PaletteIcon,
   type IconProps,
 } from './Icons';
 

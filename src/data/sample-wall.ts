@@ -18,11 +18,11 @@ export const SAMPLE_WALL_SLUG = "sample-maya-lin-2026";
 
 export const SAMPLE_WALL: PublicWallDTO = {
   id: SAMPLE_WALL_ID,
-  recipient_display_name: "Maya Lin",
-  title: "Maya's 2026 Wish Tree",
+  recipient_display_name: "Maya",
+  title: "Maya's tree",
   relationship_note: DEFAULT_WALL_SUBTITLE,
   campaign_year: MEMORY_YEAR,
-  theme_key: "warm-paper",
+  theme_key: "midnight-lantern",
   layout_key: "wish_tree",
   cover_key: "woven-ribbon",
   topper_key: "ribbon-bow",

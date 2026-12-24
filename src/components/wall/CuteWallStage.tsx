@@ -14,6 +14,7 @@ import { getOrnamentMeta } from '@/config/brand';
 import type {
   LayoutKey,
   PublicContributionDTO,
+  ThemeKey,
   TopperKey,
 } from '@/types/yearwoven';
 import { getContributorLabel, getShortSenderTag } from './wall-utils';
@@ -23,6 +24,9 @@ export const GIFTS_PER_STAGE_PAGE = 12;
 export interface CuteWallStageProps {
   layoutKey: LayoutKey;
   topperKey?: TopperKey | null;
+  mood?: ThemeKey;
+  seamless?: boolean;
+  replayKey?: number;
   recipientName: string;
   contributions: PublicContributionDTO[];
   selectedId?: string | null;
@@ -39,6 +43,9 @@ export interface CuteWallStageProps {
 export function CuteWallStage({
   layoutKey,
   topperKey = 'star',
+  mood,
+  seamless = false,
+  replayKey = 0,
   recipientName,
   contributions,
   selectedId,
@@ -91,6 +98,8 @@ export function CuteWallStage({
       <CuteSceneBackdrop
         layoutKey={layoutKey}
         topperKey={topperKey ?? 'star'}
+        mood={mood}
+        seamless={seamless}
         showTopper
         priority
         className="w-full aspect-[3/4]"
@@ -101,8 +110,8 @@ export function CuteWallStage({
             <button
               type="button"
               onClick={() => setPage(safePage === 0 ? totalPages - 1 : safePage - 1)}
-              aria-label="Previous page of gifts"
-              className="absolute left-1.5 top-1/2 -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#081614]/70 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-[#12332d]/90 hover:border-[#d2b579]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+              aria-label="Previous gifts"
+              className="absolute left-1 top-[42%] -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/45 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-black/65 hover:border-[#e4ca90]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
             >
               <ArrowLeftIcon size={15} />
             </button>
@@ -110,17 +119,38 @@ export function CuteWallStage({
             <button
               type="button"
               onClick={() => setPage((safePage + 1) % totalPages)}
-              aria-label="Next page of gifts"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#081614]/70 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-[#12332d]/90 hover:border-[#d2b579]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+              aria-label="Next gifts"
+              className="absolute right-1 top-[42%] -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/45 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-black/65 hover:border-[#e4ca90]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
             >
               <ArrowRightIcon size={15} />
             </button>
+
+            {/* Subtle minimal dots (zero "Page 1 of 6" clutter) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-2 z-20 flex items-center justify-center gap-1.5"
+            >
+              {Array.from({ length: Math.min(totalPages, 9) }, (_, idx) => {
+                const active = idx === safePage % Math.min(totalPages, 9);
+                return (
+                  <span
+                    key={idx}
+                    className={[
+                      'rounded-full transition-all',
+                      active
+                        ? 'h-1.5 w-4 bg-[#f2d99b] shadow-xs'
+                        : 'h-1.5 w-1.5 bg-white/35',
+                    ].join(' ')}
+                  />
+                );
+              })}
+            </div>
           </>
         ) : null}
 
-        {/* Up to 12 hanging gifts placed cleanly at calibrated scene slots */}
+        {/* Up to 12 hanging gifts placed cleanly at calibrated scene slots (pills stay flat 0deg) */}
         {pageGifts.length > 0 ? (
-          <div className="absolute inset-0 z-20">
+          <div key={`stage-${layoutKey}-${safePage}-${replayKey}`} className="absolute inset-0 z-20">
             {pageGifts.map((gift, idx) => {
               const slot = slots[idx] ?? slots[idx % slots.length];
               const isSelected = gift.id === selectedId;
@@ -141,52 +171,62 @@ export function CuteWallStage({
                   style={{
                     left: `${slot.x}%`,
                     top: `${slot.y}%`,
-                    transform: `translate(-50%, -50%) rotate(${slot.tilt}deg)`,
+                    transform: 'translate(-50%, -50%)',
                   }}
                   className={[
                     'group absolute inline-flex flex-col items-center rounded-2xl p-0.5 transition-transform duration-200',
-                    'hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579] focus-visible:ring-offset-1 focus-visible:ring-offset-[#0b2522]',
+                    'hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90] focus-visible:ring-offset-1 focus-visible:ring-offset-black/40',
                     isSelected ? 'z-30 scale-110' : 'z-20',
                   ].join(' ')}
                 >
                   <span
-                    className="block"
-                    style={{
-                      filter: 'drop-shadow(0 6px 8px rgba(4, 15, 13, 0.36))',
-                    }}
+                    className="yw-gift-drop flex flex-col items-center"
+                    style={
+                      {
+                        '--yw-drop-delay': `${idx * 55}ms`,
+                      } as React.CSSProperties
+                    }
                   >
-                    <CuteGiftCharm
-                      variant={gift.ornament_variant}
-                      size={52}
-                      shining={Boolean(meta.isShining)}
-                      selected={isSelected}
-                      animated
-                    />
-                  </span>
-
-                  <span
-                    className={[
-                      'yw-name-pill -mt-0.5 inline-flex items-center gap-1 max-w-[96px] rounded-full px-2 py-[2px] text-[0.62rem] font-semibold leading-tight shadow-sm transition-colors',
-                      isSelected
-                        ? '!bg-[#c74449] !text-white !border-[#f2b3b5]/60'
-                        : 'group-hover:border-[#d2b579]/70',
-                    ].join(' ')}
-                  >
-                    {gift.is_sealed ? (
-                      <LockIcon
-                        size={8.5}
-                        className="shrink-0 text-[#d2b579]"
+                    <span
+                      className="block"
+                      style={{
+                        transform: `rotate(${slot.tilt}deg)`,
+                        filter: 'drop-shadow(0 5px 8px rgba(4, 15, 22, 0.34))',
+                      }}
+                    >
+                      <CuteGiftCharm
+                        variant={gift.ornament_variant}
+                        size={48}
+                        shining={Boolean(meta.isShining)}
+                        selected={isSelected}
+                        animated
                       />
-                    ) : null}
-                    <span className="truncate">{senderShort}</span>
+                    </span>
+
+                    <span
+                      className={[
+                        'yw-name-pill -mt-0.5 inline-flex items-center gap-1 max-w-[82px] sm:max-w-[94px] rounded-full px-1.5 py-[2px] text-[0.6rem] sm:text-[0.64rem] font-semibold leading-tight shadow-sm transition-colors',
+                        isSelected
+                          ? '!bg-[#c74449] !text-white !border-[#ffe4b5]/80'
+                          : 'group-hover:border-[#e4ca90]/75',
+                      ].join(' ')}
+                    >
+                      {gift.is_sealed ? (
+                        <LockIcon
+                          size={8}
+                          className="shrink-0 text-[#f3d997]"
+                        />
+                      ) : null}
+                      <span className="truncate">{senderShort}</span>
+                    </span>
                   </span>
                 </button>
               );
             })}
           </div>
         ) : (
-          <div className="absolute inset-x-4 bottom-5 z-20 rounded-[22px] border border-white/15 bg-[#0e2d28]/90 px-4 py-4 text-center text-[#f5f8f4] shadow-xl backdrop-blur-md space-y-2">
-            <p className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#d2b579]">
+          <div className="absolute inset-x-4 bottom-5 z-20 rounded-[22px] border border-white/15 bg-black/55 px-4 py-4 text-center text-[#f5f8f4] shadow-xl backdrop-blur-md space-y-2">
+            <p className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#e4ca90]">
               <SparkIcon size={12} />
               <span>{emptyEyebrow ?? 'Ready to decorate'}</span>
             </p>

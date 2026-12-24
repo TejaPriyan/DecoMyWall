@@ -3,11 +3,13 @@
 import React from "react";
 import { CheckIcon, CuteTopper } from "@/components/artwork";
 import type { LayoutMeta } from "@/config/brand";
-import type { TopperKey } from "@/types/yearwoven";
+import { getWallAtmosphere } from "@/config/wall-atmospheres";
+import type { ThemeKey, TopperKey } from "@/types/yearwoven";
 
 export interface StylePreviewCardProps {
   layout: LayoutMeta;
   topperKey?: TopperKey;
+  mood?: ThemeKey;
   selected: boolean;
   onSelect: () => void;
 }
@@ -15,9 +17,12 @@ export interface StylePreviewCardProps {
 export function StylePreviewCard({
   layout,
   topperKey = "star",
+  mood = "midnight-lantern",
   selected,
   onSelect,
 }: StylePreviewCardProps) {
+  const atmosphere = getWallAtmosphere(mood);
+
   return (
     <button
       type="button"
@@ -29,11 +34,25 @@ export function StylePreviewCard({
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]",
       ].join(" ")}
     >
-      <div className="relative aspect-[3/4] w-full overflow-hidden border-b border-white/10 bg-[#081a17]">
+      <div
+        className="relative aspect-[3/4] w-full overflow-hidden border-b border-white/10"
+        style={{
+          background: `linear-gradient(180deg, ${atmosphere.skyTop} 0%, ${atmosphere.skyLow} 100%)`,
+        }}
+      >
         <img
           src={layout.sceneAssetPath}
           alt={layout.label}
-          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+          style={{
+            filter: atmosphere.scene2dFilter[layout.key],
+            transition: "filter 260ms ease, transform 200ms ease",
+          }}
+          className="h-full w-full object-cover group-hover:scale-[1.03]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: atmosphere.scene2dGlaze[layout.key] }}
         />
         <div
           aria-hidden="true"

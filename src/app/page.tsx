@@ -113,7 +113,11 @@ export default function HomePage() {
         <div className="relative pt-1 space-y-2 text-center">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-x-4 -top-5 bottom-0 bg-gradient-to-t from-[#0b2522] via-[#0b2522]/85 to-transparent"
+            className="pointer-events-none absolute -inset-x-4 -top-5 bottom-0"
+            style={{
+              background:
+                "linear-gradient(to top, var(--yw-sky-bottom, #0a1b33) 0%, color-mix(in srgb, var(--yw-sky-bottom, #0a1b33) 84%, transparent) 58%, transparent 100%)",
+            }}
           />
           <div className="relative z-10 space-y-2">
             <Link
@@ -173,7 +177,7 @@ export default function HomePage() {
             {THREE_STEPS.map((step) => (
               <li
                 key={step.num}
-                className="rounded-[22px] border border-white/14 bg-[#102e2a]/85 p-4"
+                className="rounded-[22px] border border-white/14 bg-black/28 backdrop-blur-sm p-4"
               >
                 <div className="flex items-start gap-3">
                   <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#d2b579]/18 text-[#e4ca90] yw-font-display text-sm font-bold border border-[#d2b579]/35">
@@ -202,7 +206,7 @@ export default function HomePage() {
 
         {/* Closing Deco CTA */}
         <section aria-labelledby="closing-cta-heading">
-          <div className="rounded-[28px] border border-[#d2b579]/30 bg-[#0f2e29] p-5 text-center space-y-3 shadow-[0_18px_38px_-14px_rgba(0,0,0,0.6)]">
+          <div className="rounded-[28px] border border-[#d2b579]/30 bg-black/32 backdrop-blur-md p-5 text-center space-y-3 shadow-[0_18px_38px_-14px_rgba(0,0,0,0.6)]">
             <div className="flex items-center justify-center gap-1">
               <CuteGiftCharm variant="crystal-bunny" size={46} shining animated />
               <CuteGiftCharm variant="velvet-choco-box" size={50} shining animated />

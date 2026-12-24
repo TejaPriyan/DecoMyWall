@@ -13,30 +13,42 @@ function createSeededRandom(seed: number): () => number {
   };
 }
 
+interface TreeFoliageMaterials {
+  core: THREE.MeshStandardMaterial;
+  leafA: THREE.MeshStandardMaterial;
+  leafB: THREE.MeshStandardMaterial;
+  snowCap: THREE.MeshStandardMaterial;
+}
+
 function addPine(
   kit: SceneKit,
   parent: THREE.Object3D,
   x: number,
   z: number,
   scale: number,
-  detailed: boolean
+  detailed: boolean,
+  customMats?: TreeFoliageMaterials
 ): void {
   const g = kit.group(parent, x, 0, z, scale);
   kit.cyl(g, 0x6b4029, 0, 0.6, 0, 0.14, 0.19, 1.2, 12);
   const tiers = detailed ? 7 : 4;
+  const coreMat: number | THREE.Material = customMats ? customMats.core : 0x26543d;
+  const leafAMat: number | THREE.Material = customMats ? customMats.leafA : 0x3b7b56;
+  const leafBMat: number | THREE.Material = customMats ? customMats.leafB : 0x2d6646;
+  const snowMat: number | THREE.Material = customMats ? customMats.snowCap : SNOW_HEX;
 
   for (let i = 0; i < tiers; i += 1) {
     const f = i / (tiers - 1);
     const y = 1.1 + f * 2;
     const r = 1.2 - f * 0.95;
     const n = detailed ? Math.round(r * 13) + 5 : 8;
-    kit.cyl(g, 0x26543d, 0, y + 0.16, 0, r * 0.12, r * 0.84, 0.5, 12);
+    kit.cyl(g, coreMat, 0, y + 0.16, 0, r * 0.12, r * 0.84, 0.5, 12);
 
     for (let k = 0; k < n; k += 1) {
       const a = (k / n) * TAU + i * 0.4;
       const leaf = kit.ball(
         g,
-        k % 2 ? 0x3b7b56 : 0x2d6646,
+        k % 2 ? leafAMat : leafBMat,
         Math.cos(a) * r * 0.74,
         y,
         Math.sin(a) * r * 0.74,
@@ -46,7 +58,7 @@ function addPine(
       );
       leaf.rotation.set(0, -a, -0.48);
       if (k % 2 === 0) {
-        kit.ball(leaf, SNOW_HEX, 0.2, 0.56, 0, 0.58, 0.5, 0.64, kit.lowBallGeo);
+        kit.ball(leaf, snowMat, 0.2, 0.56, 0, 0.58, 0.5, 0.64, kit.lowBallGeo);
       }
     }
   }
@@ -70,6 +82,18 @@ function addFloorGift(
   kit.bow(h, 0, 0.45, 0, ribbonHex, 0.5);
 }
 
+export interface DioramaMoodMaterials {
+  treeCoreMat: THREE.MeshStandardMaterial;
+  treeLeafAMat: THREE.MeshStandardMaterial;
+  treeLeafBMat: THREE.MeshStandardMaterial;
+  treeSnowCapMat: THREE.MeshStandardMaterial;
+  treeBaubleMats: THREE.MeshStandardMaterial[];
+  groundMat: THREE.MeshStandardMaterial;
+  mountainRockMat: THREE.MeshStandardMaterial;
+  mountainCapMat: THREE.MeshStandardMaterial;
+  moonMat: THREE.MeshBasicMaterial;
+}
+
 export interface BuiltDioramas {
   scenes: Record<LayoutKey, THREE.Group>;
   outdoor: THREE.Group;
@@ -77,6 +101,7 @@ export interface BuiltDioramas {
   snowPositions: Float32Array;
   snowGeo: THREE.BufferGeometry;
   topperHeights: Record<LayoutKey, number>;
+  moodMaterials: DioramaMoodMaterials;
 }
 
 export interface SceneCameraFit {
@@ -178,6 +203,27 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
   const houseGroup = kit.group(scene);
 
   // --- 1. WISH TREE ---
+  const treeCoreMat = kit.makeMat(0x26543d, {
+    bumpMap: kit.textures.clayNoise,
+    bumpScale: 0.0042,
+    roughness: 0.74,
+  });
+  const treeLeafAMat = kit.makeMat(0x3b7b56, {
+    bumpMap: kit.textures.clayNoise,
+    bumpScale: 0.0042,
+    roughness: 0.72,
+  });
+  const treeLeafBMat = kit.makeMat(0x2d6646, {
+    bumpMap: kit.textures.clayNoise,
+    bumpScale: 0.0042,
+    roughness: 0.76,
+  });
+  const treeSnowCapMat = kit.makeMat(SNOW_HEX, {
+    bumpMap: kit.textures.clayNoise,
+    bumpScale: 0.0036,
+    roughness: 0.7,
+  });
+
   kit.ball(treeGroup, SNOW_HEX, 0, -0.5, 0, 2.35, 0.5, 2.35);
   const potProfile = [
     [0, 0],
@@ -191,7 +237,12 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
   const potGeo = kit.trackGeo(new THREE.LatheGeometry(potProfile, 32));
   kit.add(treeGroup, potGeo, 0xe8d9be, 0, 0, 0);
   kit.cyl(treeGroup, 0x4a2f1f, 0, 0.61, 0, 0.5, 0.5, 0.04, 24);
-  addPine(kit, treeGroup, 0, 0, 1, true);
+  addPine(kit, treeGroup, 0, 0, 1, true, {
+    core: treeCoreMat,
+    leafA: treeLeafAMat,
+    leafB: treeLeafBMat,
+    snowCap: treeSnowCapMat,
+  });
 
   const treeSpiral: Array<[number, number, number]> = [];
   for (let i = 0; i <= 56; i += 1) {
@@ -544,8 +595,9 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
 
   // --- 4. OUTDOOR WINTER BACKDROP ---
   const outdoor = kit.group(scene);
+  const groundMat = kit.makeMat(0x8fa9cc, { roughness: 0.88 });
   const groundGeo = kit.trackGeo(new THREE.CircleGeometry(36, 48));
-  const ground = kit.add(outdoor, groundGeo, 0x8fa9cc, 0, -0.4, 0, false);
+  const ground = kit.add(outdoor, groundGeo, groundMat, 0, -0.4, 0, false);
   ground.rotation.x = -PI / 2;
 
   const makeInstancedRing = (
@@ -647,20 +699,33 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
   );
   outdoor.add(new THREE.Points(starFieldGeo, starPointsMat));
 
-  // Moon tucked cleanly in open sky clear of top-left badge and top-right buttons
-  const moonMesh = kit.ball(
-    outdoor,
-    kit.trackMat(new THREE.MeshBasicMaterial({ color: 0xfff4da })),
-    -3.6,
-    5.5,
-    -26,
-    0.84
+  // Luminous full moon tucked cleanly in the upper-right sky (fog-free smooth sphere in front of halo)
+  const moonMat = kit.trackMat(
+    new THREE.MeshBasicMaterial({
+      color: 0xfff6e0,
+      fog: false,
+      toneMapped: false,
+    })
   );
+  const moonGeo = kit.trackGeo(new THREE.SphereGeometry(0.88, 32, 24));
+  const moonMesh = kit.add(outdoor, moonGeo, moonMat, 4.1, 5.4, -26, false);
   moonMesh.castShadow = false;
   moonMesh.receiveShadow = false;
-  const moonHalo = new THREE.Sprite(kit.glowMat);
-  moonHalo.position.set(-3.6, 5.5, -25.2);
-  moonHalo.scale.setScalar(5.8);
+  const moonHaloMat = kit.trackMat(
+    new THREE.SpriteMaterial({
+      map: kit.textures.glow,
+      color: 0xfff1cc,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.72,
+      fog: false,
+      toneMapped: false,
+    })
+  );
+  const moonHalo = new THREE.Sprite(moonHaloMat);
+  moonHalo.position.set(4.1, 5.4, -27.2);
+  moonHalo.scale.setScalar(6.2);
   outdoor.add(moonHalo);
 
   // Falling snow particles
@@ -701,6 +766,17 @@ export function buildDioramas(kit: SceneKit, scene: THREE.Scene): BuiltDioramas 
       wish_tree: 3.68,
       constellation: 2.74,
       memory_wall: 3.6,
+    },
+    moodMaterials: {
+      treeCoreMat,
+      treeLeafAMat,
+      treeLeafBMat,
+      treeSnowCapMat,
+      treeBaubleMats: shinyBaubles,
+      groundMat,
+      mountainRockMat: rockMat,
+      mountainCapMat: capMat,
+      moonMat,
     },
   };
 }

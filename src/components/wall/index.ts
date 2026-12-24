@@ -4,6 +4,9 @@ export type { WallExperienceProps } from './WallExperience';
 export { CuteWallStage, GIFTS_PER_STAGE_PAGE } from './CuteWallStage';
 export type { CuteWallStageProps } from './CuteWallStage';
 
+export { WallAtmosphereOverlay } from './WallAtmosphereOverlay';
+export type { WallAtmosphereOverlayProps } from './WallAtmosphereOverlay';
+
 export {
   ViewDimensionToggle,
   useViewDimension,

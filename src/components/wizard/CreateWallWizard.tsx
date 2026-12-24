@@ -41,10 +41,15 @@ import {
   LAYOUTS,
   MAX_BATCH_WALLS,
   MEMORY_YEAR,
-  THEMES,
   TOPPERS,
   WISH_YEAR,
 } from "@/config/brand";
+import {
+  getSceneStageTitle,
+  getWallAtmosphere,
+  WALL_ATMOSPHERE_LIST,
+} from "@/config/wall-atmospheres";
+import { WallAtmosphereOverlay } from "@/components/wall/WallAtmosphereOverlay";
 import {
   extractUserDisplayName,
   formatSupabaseAuthError,
@@ -145,7 +150,7 @@ function createInitialDraft(mode: WizardMode): WizardDraftState {
     defaultLayout: "wish_tree",
     customizeLayoutPerWall: false,
     topperKey: "star",
-    themeKey: "warm-paper",
+    themeKey: "midnight-lantern",
     coverKey: "woven-ribbon",
     promptMemory: DEFAULT_MEMORY_PROMPT,
     promptWish: DEFAULT_WISH_PROMPT,
@@ -766,9 +771,19 @@ export function CreateWallWizard() {
 
   return (
     <PageShell fullBleed chrome="none" maxWidth="mobile">
-      <div className="flex min-h-[100dvh] flex-col px-4 pt-3 pb-6">
+      <div
+        data-yw-wall-mood={draft.themeKey}
+        data-yw-wall-scene={draft.defaultLayout}
+        className="relative flex min-h-[100dvh] flex-col px-4 pt-3 pb-6 overflow-x-clip"
+      >
+        <WallAtmosphereOverlay
+          mood={draft.themeKey}
+          layoutKey={draft.defaultLayout}
+          hideMoon
+        />
+
         {/* Minimal DecoMyTree Top Bar: <- Back | Deco My Wall | X Close */}
-        <header className="flex items-center justify-between gap-2 h-11">
+        <header className="relative z-10 flex items-center justify-between gap-2 h-11">
           {step === 0 ? (
             <Link
               href="/"
@@ -816,7 +831,7 @@ export function CreateWallWizard() {
           aria-valuemin={1}
           aria-valuemax={5}
           aria-label={`Step ${step + 1} of 5`}
-          className="mt-2 grid grid-cols-5 gap-1.5"
+          className="relative z-10 mt-2 grid grid-cols-5 gap-1.5"
         >
           {[0, 1, 2, 3, 4].map((idx) => (
             <span
@@ -830,7 +845,7 @@ export function CreateWallWizard() {
         </div>
 
         {/* Step Content Area */}
-        <div className="flex-1 flex flex-col justify-between pt-6">
+        <div className="relative z-10 flex-1 flex flex-col justify-between pt-6">
           <div className="space-y-4">
             {/* Honest upfront config / auth notices */}
             {authStatus === "unconfigured" && step < 4 ? (
@@ -934,7 +949,9 @@ export function CreateWallWizard() {
                   <p className="text-xs text-[#c2d4cd]">
                     {draft.mode === "gift-set"
                       ? "Each friend gets their own separate link — display name only."
-                      : `It goes on your ${MEMORY_YEAR} wall.`}
+                      : singleDisplayName.trim()
+                        ? `Your page will show "${getSceneStageTitle(singleDisplayName, draft.defaultLayout)}".`
+                        : "Shows cleanly at the top, like Maya's tree."}
                   </p>
                 </div>
 
@@ -1014,8 +1031,8 @@ export function CreateWallWizard() {
                         />
                         <span>
                           {showCustomDetails
-                            ? "Hide optional title & note"
-                            : "Add custom title or welcome note"}
+                            ? "Hide optional poster note"
+                            : "Add optional poster note"}
                         </span>
                       </button>
                     </div>
@@ -1023,12 +1040,15 @@ export function CreateWallWizard() {
                     {showCustomDetails ? (
                       <div className="rounded-[22px] border border-white/14 bg-white/[0.05] p-4 space-y-3">
                         <Input
-                          label="Custom wall title (optional)"
+                          label="Custom poster title (optional)"
                           maxLength={FIELD_LIMITS.wallTitle}
                           placeholder={
                             singleRecipient.recipientDisplayName.trim()
-                              ? `${singleRecipient.recipientDisplayName.trim()}'s ${MEMORY_YEAR} Wall`
-                              : `My ${MEMORY_YEAR} Wall`
+                              ? getSceneStageTitle(
+                                  singleRecipient.recipientDisplayName,
+                                  draft.defaultLayout
+                                )
+                              : "My tree"
                           }
                           value={singleRecipient.title}
                           onChange={(e) =>
@@ -1039,7 +1059,7 @@ export function CreateWallWizard() {
                           label="Welcome note for friends (optional)"
                           rows={2}
                           maxLength={FIELD_LIMITS.relationshipNote}
-                          placeholder={`Hang a free gift with a ${MEMORY_YEAR} memory or ${WISH_YEAR} wish!`}
+                          placeholder={`Hang a free gift or ${WISH_YEAR} wish!`}
                           value={singleRecipient.relationshipNote}
                           onChange={(e) =>
                             updateRecipient(0, {
@@ -1131,19 +1151,18 @@ export function CreateWallWizard() {
               </div>
             ) : null}
 
-            {/* STEP 2/5 — Pick a Wall, Tree, or House */}
+            {/* STEP 2/5 — Pick a Wall, Tree, or House + Background & Tree Color Mood */}
             {step === 1 ? (
-              <div className="space-y-5 yw-pop-in">
-                <div className="text-center space-y-1.5">
+              <div className="space-y-4 yw-pop-in">
+                <div className="text-center space-y-1">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] yw-font-display text-[#e4ca90]">
                     Step 2 of 5
                   </p>
-                  <h1 className="yw-font-display text-[1.65rem] font-bold text-[#f5f8f4] leading-tight">
-                    Pick a Wall, Tree, or House
+                  <h1 className="yw-font-display text-[1.6rem] font-bold text-[#f5f8f4] leading-tight">
+                    Pick your scene &amp; background
                   </h1>
-                  <p className="text-xs text-[#c2d4cd]">
-                    All 3 scenes are 100% free and hold 12 shining gifts per
-                    page.
+                  <p className="text-xs text-[#d0dfdb]">
+                    Choose a Wall, Tree, or House and pick your winter sky &amp; tree mood.
                   </p>
                 </div>
 
@@ -1157,6 +1176,7 @@ export function CreateWallWizard() {
                       key={layout.key}
                       layout={layout}
                       topperKey={draft.topperKey}
+                      mood={draft.themeKey}
                       selected={draft.defaultLayout === layout.key}
                       onSelect={() =>
                         setDraft((prev) => ({
@@ -1175,15 +1195,63 @@ export function CreateWallWizard() {
                   ))}
                 </div>
 
-                {/* Selected scene description pill */}
-                <p className="rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3 text-center text-xs leading-relaxed text-[#d5e3de]">
-                  {
-                    (
-                      LAYOUTS.find((l) => l.key === draft.defaultLayout) ??
-                      LAYOUTS[0]
-                    ).shortDescription
-                  }
-                </p>
+                {/* Background Sky & Tree Color Mood Picker right beside scene selection */}
+                <div className="rounded-[22px] border border-white/14 bg-black/25 p-3.5 backdrop-blur-md space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] yw-font-display text-[#e4ca90]">
+                      Background &amp; tree color
+                    </p>
+                    <span className="text-[11px] font-medium text-[#d6e4e0]">
+                      {getWallAtmosphere(draft.themeKey).treeMoodLabel}
+                    </span>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Choose background sky and tree color mood"
+                    className="grid grid-cols-5 gap-1.5"
+                  >
+                    {WALL_ATMOSPHERE_LIST.map((moodItem) => {
+                      const selected = draft.themeKey === moodItem.key;
+                      return (
+                        <button
+                          key={moodItem.key}
+                          type="button"
+                          aria-pressed={selected}
+                          data-selected={selected ? "true" : undefined}
+                          onClick={() =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              themeKey: moodItem.key,
+                            }))
+                          }
+                          className={[
+                            "flex flex-col items-center gap-1 rounded-2xl border px-1 py-2 text-center transition-all",
+                            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]",
+                            selected
+                              ? "border-[#ebd399] bg-white/16 text-[#f8fbfa] shadow-sm"
+                              : "border-white/12 bg-white/[0.04] text-[#c8d8d4] hover:border-white/30 hover:bg-white/[0.09]",
+                          ].join(" ")}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-7 w-7 rounded-full border border-white/55 shadow-inner"
+                            style={{
+                              background: `linear-gradient(145deg, ${moodItem.previewSwatches[0]} 0%, ${moodItem.previewSwatches[1]} 52%, ${moodItem.previewSwatches[2]} 100%)`,
+                            }}
+                          />
+                          <span className="text-[10px] font-semibold yw-font-display leading-none">
+                            {moodItem.shortLabel}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-center text-[11px] leading-snug text-[#c8d8d4]">
+                    {getWallAtmosphere(draft.themeKey).description}
+                  </p>
+                </div>
 
                 {/* Optional per-friend scene toggle for 3-wall gift sets */}
                 {draft.recipients.length > 1 ? (
@@ -1271,6 +1339,7 @@ export function CreateWallWizard() {
                     <CuteSceneBackdrop
                       layoutKey={draft.defaultLayout}
                       topperKey={draft.topperKey}
+                      mood={draft.themeKey}
                       topperSize={48}
                     >
                       {PREVIEW_CHARM_VARIANTS.map((variant, idx) => {
@@ -1352,50 +1421,47 @@ export function CreateWallWizard() {
                     Step 4 of 5
                   </p>
                   <h1 className="yw-font-display text-[1.6rem] font-bold text-[#f5f8f4] leading-tight">
-                    Pick a mood &amp; secret notes
+                    Privacy &amp; secret notes
                   </h1>
                   <p className="text-xs text-[#c2d4cd]">
-                    You can change any setting later from your wall.
+                    You can change your background or privacy any time from your wall.
                   </p>
                 </div>
 
-                {/* Horizontal strip of 5 cozy color moods */}
+                {/* Horizontal strip of 5 sky & tree moods */}
                 <div className="space-y-2">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[#c2d4cd]">
-                    Cozy color mood
+                    Background sky &amp; tree mood
                   </p>
                   <div
                     role="group"
-                    aria-label="Choose a wall color mood"
+                    aria-label="Choose a wall background mood"
                     className="flex flex-wrap gap-2"
                   >
-                    {THEMES.map((theme) => {
-                      const selected = draft.themeKey === theme.key;
+                    {WALL_ATMOSPHERE_LIST.map((moodItem) => {
+                      const selected = draft.themeKey === moodItem.key;
                       return (
                         <button
-                          key={theme.key}
+                          key={moodItem.key}
                           type="button"
                           onClick={() =>
                             setDraft((prev) => ({
                               ...prev,
-                              themeKey: theme.key,
+                              themeKey: moodItem.key,
                             }))
                           }
                           aria-pressed={selected}
                           data-selected={selected ? "true" : undefined}
                           className="yw-glass-tile inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold yw-font-display text-[#f5f8f4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
                         >
-                          <span className="flex -space-x-1" aria-hidden="true">
-                            <span
-                              className="h-3.5 w-3.5 rounded-full border border-white/40"
-                              style={{ backgroundColor: theme.swatches[0] }}
-                            />
-                            <span
-                              className="h-3.5 w-3.5 rounded-full border border-white/40"
-                              style={{ backgroundColor: theme.swatches[1] }}
-                            />
-                          </span>
-                          <span>{theme.label}</span>
+                          <span
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 rounded-full border border-white/55"
+                            style={{
+                              background: `linear-gradient(135deg, ${moodItem.previewSwatches[0]} 0%, ${moodItem.previewSwatches[2]} 100%)`,
+                            }}
+                          />
+                          <span>{moodItem.label}</span>
                         </button>
                       );
                     })}

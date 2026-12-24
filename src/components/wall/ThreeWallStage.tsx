@@ -9,7 +9,8 @@ import {
   SparkIcon,
 } from '@/components/artwork';
 import { useMotionPreference } from '@/components/ui/MotionPreferenceProvider';
-import type { LayoutKey, TopperKey } from '@/types/yearwoven';
+import { getWallAtmosphere } from '@/config/wall-atmospheres';
+import type { LayoutKey, ThemeKey, TopperKey } from '@/types/yearwoven';
 import { createSceneKit, type SceneKit } from './three/context';
 import { buildOrnamentCharm, buildTopper } from './three/ornaments';
 import {
@@ -22,12 +23,17 @@ import {
   createNamePillSprite,
   createSharedTextures,
   type LabelSpriteEntry,
+  type SharedTextureBundle,
 } from './three/textures';
 import type { SceneGiftItem } from './three/types';
 
 export interface ThreeWallStageProps {
   layoutKey: LayoutKey;
   topperKey?: TopperKey | null;
+  mood?: ThemeKey;
+  seamless?: boolean;
+  replayKey?: number;
+  hideTopControls?: boolean;
   recipientName: string;
   gifts: SceneGiftItem[];
   selectedId?: string | null;
@@ -59,6 +65,9 @@ interface EngineState {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  textures: SharedTextureBundle;
+  hemiLight: THREE.HemisphereLight;
+  rimLight: THREE.DirectionalLight;
   kit: SceneKit;
   dioramas: BuiltDioramas;
   hungRoot: THREE.Group;
@@ -91,6 +100,10 @@ function easeOutBack(x: number): number {
 export function ThreeWallStage({
   layoutKey,
   topperKey = 'star',
+  mood = 'midnight-lantern',
+  seamless = false,
+  replayKey = 0,
+  hideTopControls = false,
   recipientName,
   gifts,
   selectedId,
@@ -341,6 +354,9 @@ export function ThreeWallStage({
       renderer,
       scene,
       camera,
+      textures,
+      hemiLight: hemi,
+      rimLight: rim,
       kit,
       dioramas,
       hungRoot,
@@ -697,6 +713,45 @@ export function ThreeWallStage({
     engine.needsStaticRender = true;
   }, [isMoving]);
 
+  // Sync dynamic 3D atmosphere, sky, aurora, wallpaper, and Tree foliage mood
+  React.useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const palette = getWallAtmosphere(mood).three;
+
+    engine.textures.paintSky(palette.skyStops);
+    engine.textures.paintAurora(palette.auroraStops);
+    engine.textures.paintWallpaper(
+      palette.wallpaperBase,
+      palette.wallpaperStripe,
+      palette.wallpaperDot
+    );
+
+    const mm = engine.dioramas.moodMaterials;
+    mm.treeCoreMat.color.setHex(palette.treeCoreHex);
+    mm.treeLeafAMat.color.setHex(palette.treeLeafAHex);
+    mm.treeLeafBMat.color.setHex(palette.treeLeafBHex);
+    mm.treeSnowCapMat.color.setHex(palette.treeSnowCapHex);
+    mm.treeBaubleMats.forEach((mat, idx) => {
+      mat.color.setHex(palette.treeBaubleHexes[idx % palette.treeBaubleHexes.length]);
+    });
+    mm.groundMat.color.setHex(palette.groundHex);
+    mm.mountainRockMat.color.setHex(palette.mountainRockHex);
+    mm.mountainCapMat.color.setHex(palette.mountainCapHex);
+    mm.moonMat.color.setHex(palette.moonTintHex);
+
+    engine.hemiLight.color.setHex(palette.hemiSkyHex);
+    engine.hemiLight.groundColor.setHex(palette.hemiGroundHex);
+    engine.rimLight.color.setHex(palette.rimLightHex);
+    engine.scene.fog =
+      layoutKey === 'memory_wall'
+        ? null
+        : new THREE.FogExp2(palette.fogHex, palette.fogDensity);
+
+    engine.renderer.shadowMap.needsUpdate = true;
+    engine.needsStaticRender = true;
+  }, [mood, layoutKey]);
+
   // Sync scene layout + topper + camera reset + outdoor visibility (only when layout or topper changes)
   React.useEffect(() => {
     const engine = engineRef.current;
@@ -748,6 +803,14 @@ export function ThreeWallStage({
     engine.needsStaticRender = true;
   }, [motionPaused]);
 
+  const prevReplayKeyRef = React.useRef(replayKey);
+  React.useEffect(() => {
+    if (replayKey !== prevReplayKeyRef.current) {
+      prevReplayKeyRef.current = replayKey;
+      handleReplay();
+    }
+  }, [replayKey, handleReplay]);
+
   const hasGifts = gifts.length > 0;
 
   return (
@@ -755,57 +818,79 @@ export function ThreeWallStage({
       ref={containerRef}
       aria-label={`Interactive 3D gift stage for ${recipientName}`}
       className={[
-        'relative overflow-hidden rounded-[26px] bg-[#0b2522] border border-white/10 shadow-[0_18px_46px_-18px_rgba(0,0,0,0.68)] select-none',
+        'relative overflow-hidden select-none',
+        seamless
+          ? 'bg-transparent'
+          : 'rounded-[26px] bg-[var(--yw-sky-bottom,#0b2522)] border border-white/10 shadow-[0_18px_46px_-18px_rgba(0,0,0,0.68)]',
         className,
       ]
         .filter(Boolean)
         .join(' ')}
     >
-      {/* WebGL Canvas mount host */}
-      <div ref={canvasHostRef} className="absolute inset-0" />
+      {/* WebGL Canvas mount host (soft vertical dissolve in seamless full-bleed mode) */}
+      <div
+        ref={canvasHostRef}
+        className={[
+          'absolute inset-0',
+          seamless ? 'yw-stage-vertical-mask' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      />
 
       {/* Loading placeholder before first frame */}
       {!ready && !webglError ? (
         <div
           aria-hidden="true"
-          className="absolute inset-0 flex items-center justify-center bg-[#0b2522]"
+          className="absolute inset-0 flex items-center justify-center bg-transparent"
         >
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3.5 py-1.5 text-xs font-medium text-[#d2b579]">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3.5 py-1.5 text-xs font-medium text-[#e4ca90] backdrop-blur-md">
             <SparkIcon size={13} />
             <span>Loading 3D scene...</span>
           </span>
         </div>
       ) : null}
 
-      {/* Top compact subtle controls (hint on left, Pause & Replay on right) */}
-      <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-20 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#071a18]/72 px-2.5 py-1 text-[0.65rem] font-medium text-[#e4f0ec] backdrop-blur-md">
-          <SparkIcon size={10} className="text-[#e4ca90] shrink-0" />
-          <span className="truncate">{hintText}</span>
-        </span>
+      {/* Top compact subtle controls (shown on framed preview; minimal corner toggle on seamless wall) */}
+      {!hideTopControls ? (
+        <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-20 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/40 px-2.5 py-1 text-[0.65rem] font-medium text-[#e4f0ec] backdrop-blur-md">
+            <SparkIcon size={10} className="text-[#e4ca90] shrink-0" />
+            <span className="truncate">{hintText}</span>
+          </span>
 
-        <div className="pointer-events-auto flex items-center gap-1">
-          {hasGifts ? (
+          <div className="pointer-events-auto flex items-center gap-1">
+            {hasGifts ? (
+              <button
+                type="button"
+                onClick={handleReplay}
+                aria-label="Replay hanging gifts animation"
+                title="Hang gifts again"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/45 text-[#e4f0ec] backdrop-blur-md transition-colors hover:border-[#d2b579]/70 hover:text-[#e4ca90] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+              >
+                <RefreshIcon size={12} />
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={handleReplay}
-              aria-label="Replay hanging gifts animation"
-              title="Hang gifts again"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-[#071a18]/75 text-[#e4f0ec] backdrop-blur-md transition-colors hover:border-[#d2b579]/70 hover:text-[#e4ca90] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+              onClick={() => setMotionPaused((prev) => !prev)}
+              className="rounded-full border border-white/15 bg-black/45 px-2.5 py-1 text-[0.65rem] font-semibold text-[#e4f0ec] backdrop-blur-md transition-colors hover:border-[#d2b579]/70 hover:text-[#e4ca90] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
             >
-              <RefreshIcon size={12} />
+              {motionPaused ? 'Play' : 'Pause'}
             </button>
-          ) : null}
+          </div>
+        </div>
+      ) : (
+        <div className="pointer-events-none absolute right-2.5 bottom-2 z-20 flex items-center gap-1.5">
           <button
             type="button"
-            aria-pressed={motionPaused}
             onClick={() => setMotionPaused((prev) => !prev)}
-            className="rounded-full border border-white/15 bg-[#071a18]/75 px-2.5 py-1 text-[0.65rem] font-semibold text-[#e4f0ec] backdrop-blur-md transition-colors hover:border-[#d2b579]/70 hover:text-[#e4ca90] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+            className="pointer-events-auto rounded-full border border-white/15 bg-black/35 px-2.5 py-0.5 text-[0.64rem] font-semibold text-[#d7e5e0] backdrop-blur-md transition-colors hover:border-[#e4ca90]/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
           >
-            {motionPaused ? 'Play' : 'Pause'}
+            {motionPaused ? 'Play motion' : 'Pause motion'}
           </button>
         </div>
-      </div>
+      )}
 
       {/* Mid-height circular frosted page chevrons flanking the 3D scene */}
       {totalPages > 1 && onPageChange ? (
@@ -813,8 +898,8 @@ export function ThreeWallStage({
           <button
             type="button"
             onClick={() => onPageChange(currentPage === 0 ? totalPages - 1 : currentPage - 1)}
-            aria-label="Previous page of gifts"
-            className="absolute left-1.5 top-1/2 -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#081614]/70 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-[#12332d]/90 hover:border-[#d2b579]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+            aria-label="Previous gifts"
+            className="absolute left-1.5 top-1/2 -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/45 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-black/65 hover:border-[#e4ca90]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
           >
             <ArrowLeftIcon size={15} />
           </button>
@@ -822,18 +907,39 @@ export function ThreeWallStage({
           <button
             type="button"
             onClick={() => onPageChange((currentPage + 1) % totalPages)}
-            aria-label="Next page of gifts"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-[#081614]/70 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-[#12332d]/90 hover:border-[#d2b579]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+            aria-label="Next gifts"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 z-30 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/45 text-[#f5f8f4] backdrop-blur-md shadow-lg transition-all hover:bg-black/65 hover:border-[#e4ca90]/70 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
           >
             <ArrowRightIcon size={15} />
           </button>
+
+          {/* Subtle minimal dots (zero "Page 1 of 6" clutter) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-2 z-20 flex items-center justify-center gap-1.5"
+          >
+            {Array.from({ length: Math.min(totalPages, 9) }, (_, idx) => {
+              const active = idx === currentPage % Math.min(totalPages, 9);
+              return (
+                <span
+                  key={idx}
+                  className={[
+                    'rounded-full transition-all',
+                    active
+                      ? 'h-1.5 w-4 bg-[#f2d99b] shadow-xs'
+                      : 'h-1.5 w-1.5 bg-white/35',
+                  ].join(' ')}
+                />
+              );
+            })}
+          </div>
         </>
       ) : null}
 
       {/* Empty state overlay matching CuteWallStage */}
       {!hasGifts ? (
-        <div className="absolute inset-x-4 bottom-4 z-20 rounded-[22px] border border-white/15 bg-[#0e2d28]/90 px-4 py-4 text-center text-[#f5f8f4] shadow-xl backdrop-blur-md space-y-2">
-          <p className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#d2b579]">
+        <div className="absolute inset-x-4 bottom-4 z-20 rounded-[22px] border border-white/15 bg-black/55 px-4 py-4 text-center text-[#f5f8f4] shadow-xl backdrop-blur-md space-y-2">
+          <p className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#e4ca90]">
             <SparkIcon size={12} />
             <span>{emptyEyebrow ?? 'Ready to decorate'}</span>
           </p>

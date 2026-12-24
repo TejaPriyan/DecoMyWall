@@ -24,7 +24,7 @@ export interface CuteTopperProps extends Omit<React.SVGProps<SVGSVGElement>, 'ch
   title?: string;
 }
 
-const INK = '#3B2834';
+const INK = 'rgba(104, 72, 86, 0.34)';
 
 /**
  * Six plump, glossy 3D-shaded FREE toppers that crown the Cozy Wall, Wish Tree, or Gift House.
