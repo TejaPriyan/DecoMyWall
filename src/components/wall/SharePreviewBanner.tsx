@@ -64,7 +64,7 @@ export function SharePreviewBanner({
     setDownloadState("downloading");
 
     try {
-      const response = await fetch(imageUrl, { cache: "no-store" });
+      const response = await fetch(imageUrl);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }

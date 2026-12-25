@@ -83,8 +83,26 @@ const OG_SCENE_SIZES: Record<LayoutKey, { width: number; height: number }> = {
   constellation: { width: 530, height: 513 },
 };
 
-const sceneDataUrlCache = new Map<LayoutKey, string>();
+const sceneDataUrlCache = new Map<string, string>();
 const ogSceneDataUrlCache = new Map<LayoutKey, string>();
+const ogImageBufferCache = new Map<string, Uint8Array>();
+const ogImageInFlight = new Map<string, Promise<Uint8Array>>();
+const wallPreviewCache = new Map<
+  string,
+  { value: WallSharePreview; expiresAt: number }
+>();
+
+const WALL_PREVIEW_CACHE_TTL_MS = 5 * 60 * 1000;
+const WALL_PREVIEW_CACHE_MAX = 500;
+const OG_CACHE_CONTROL =
+  "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=31536000";
+const OG_CDN_CACHE_CONTROL =
+  "public, s-maxage=2592000, stale-while-revalidate=31536000";
+const STORY_CACHE_CONTROL =
+  "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
+const STORY_CDN_CACHE_CONTROL =
+  "public, s-maxage=86400, stale-while-revalidate=604800";
+
 let ogFontsCache:
   | Array<{
       name: string;
@@ -93,6 +111,25 @@ let ogFontsCache:
       style: "normal";
     }>
   | null = null;
+
+function buildPngResponse(
+  bytes: Uint8Array,
+  cacheControl: string,
+  cdnCacheControl: string,
+  extraHeaders?: Record<string, string>
+): Response {
+  return new Response(new Uint8Array(bytes), {
+    status: 200,
+    headers: {
+      "Content-Type": "image/png",
+      "Content-Length": String(bytes.byteLength),
+      "Cache-Control": cacheControl,
+      "CDN-Cache-Control": cdnCacheControl,
+      "Vercel-CDN-Cache-Control": cdnCacheControl,
+      ...extraHeaders,
+    },
+  });
+}
 
 function normalizeLayoutKey(value: unknown): LayoutKey {
   if (value === "memory_wall" || value === "constellation" || value === "wish_tree") {
@@ -128,9 +165,14 @@ function toSharePreviewFromWallRow(
   };
 }
 
-function getSceneDataUrl(layoutKey: LayoutKey): string | null {
+async function getSceneDataUrl(
+  layoutKey: LayoutKey,
+  width = 336,
+  height = 448
+): Promise<string | null> {
   const normalized = normalizeLayoutKey(layoutKey);
-  const cached = sceneDataUrlCache.get(normalized);
+  const cacheKey = `${normalized}:${width}x${height}`;
+  const cached = sceneDataUrlCache.get(cacheKey);
   if (cached) {
     return cached;
   }
@@ -144,16 +186,26 @@ function getSceneDataUrl(layoutKey: LayoutKey): string | null {
   );
 
   try {
-    const bytes = fs.readFileSync(filePath);
-    const dataUrl = `data:image/png;base64,${bytes.toString("base64")}`;
-    sceneDataUrlCache.set(normalized, dataUrl);
-    return dataUrl;
+    const rawBytes = fs.readFileSync(filePath);
+    try {
+      const resizedJpeg = await sharp(rawBytes)
+        .resize(width, height, { fit: "cover" })
+        .jpeg({ quality: 82, mozjpeg: true })
+        .toBuffer();
+      const dataUrl = `data:image/jpeg;base64,${resizedJpeg.toString("base64")}`;
+      sceneDataUrlCache.set(cacheKey, dataUrl);
+      return dataUrl;
+    } catch {
+      const dataUrl = `data:image/png;base64,${rawBytes.toString("base64")}`;
+      sceneDataUrlCache.set(cacheKey, dataUrl);
+      return dataUrl;
+    }
   } catch {
     return null;
   }
 }
 
-function getOgSceneDataUrl(layoutKey: LayoutKey): string | null {
+async function getOgSceneDataUrl(layoutKey: LayoutKey): Promise<string | null> {
   const normalized = normalizeLayoutKey(layoutKey);
   const cached = ogSceneDataUrlCache.get(normalized);
   if (cached) {
@@ -303,6 +355,12 @@ export async function getWallSharePreviewBySlug(
     return { ...OPAQUE_PREVIEW };
   }
 
+  const now = Date.now();
+  const cachedPreview = wallPreviewCache.get(trimmedSlug);
+  if (cachedPreview && cachedPreview.expiresAt > now) {
+    return cachedPreview.value;
+  }
+
   try {
     const admin = createSupabaseAdminClient();
     if (!admin) {
@@ -319,7 +377,16 @@ export async function getWallSharePreviewBySlug(
       return { ...OPAQUE_PREVIEW };
     }
 
-    return toSharePreviewFromWallRow(data as MinimalWallPreviewRow);
+    const preview = toSharePreviewFromWallRow(data as MinimalWallPreviewRow);
+    if (wallPreviewCache.size >= WALL_PREVIEW_CACHE_MAX) {
+      const oldestKey = wallPreviewCache.keys().next().value;
+      if (oldestKey) wallPreviewCache.delete(oldestKey);
+    }
+    wallPreviewCache.set(trimmedSlug, {
+      value: preview,
+      expiresAt: now + WALL_PREVIEW_CACHE_TTL_MS,
+    });
+    return preview;
   } catch {
     return { ...OPAQUE_PREVIEW };
   }
@@ -826,8 +893,12 @@ function getMinimalOgCopy(
 }
 
 /**
- * Renders the dynamic 1200x630 PNG social card featuring a clean, minimal invitation
+ * Renders the 1200x630 PNG social card featuring a clean, minimal invitation
  * headline, coral action pill, and seamless scene illustration.
+ *
+ * Performance: cards are keyed by (layoutKey, mode, isOpaque, displayDomain) and cached
+ * in-memory with in-flight deduplication plus 30-day Vercel Edge CDN headers so repeated
+ * crawler fetches across walls consume ~0 ms CPU.
  */
 export async function renderWallShareOgImage(preview: {
   recipientName: string | null;
@@ -839,207 +910,257 @@ export async function renderWallShareOgImage(preview: {
     ? "wish_tree"
     : normalizeLayoutKey(preview.layoutKey);
 
-  const ogCopy = getMinimalOgCopy(effectiveLayout, preview.mode, preview.isOpaque);
-  const sceneDataUrl = getOgSceneDataUrl(effectiveLayout);
-  const sceneSize = OG_SCENE_SIZES[effectiveLayout];
+  const variantMode: WallShareMode =
+    preview.mode === "reveal" ? "reveal" : "wall";
   const displayDomain = getOgDisplayDomain();
-  const fonts = getFredokaOgFonts();
+  const cacheKey = `${effectiveLayout}:${variantMode}:${preview.isOpaque ? "opaque" : "pub"}:${displayDomain ?? ""}`;
 
-  const heroArt = sceneDataUrl
-    ? h("img", {
-        src: sceneDataUrl,
-        width: sceneSize.width,
-        height: sceneSize.height,
-        alt: getSceneShareWord(effectiveLayout),
-        style: {
-          width: `${sceneSize.width}px`,
-          height: `${sceneSize.height}px`,
-          objectFit: "contain",
-        },
-      })
-    : renderInlineGiftSvg(280, 300);
+  const cachedBytes = ogImageBufferCache.get(cacheKey);
+  if (cachedBytes) {
+    return buildPngResponse(
+      cachedBytes,
+      OG_CACHE_CONTROL,
+      OG_CDN_CACHE_CONTROL
+    );
+  }
 
-  const rawResponse = new ImageResponse(
-    h(
-      "div",
-      {
-        style: {
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          backgroundColor: "#0d2723",
-          backgroundImage:
-            "radial-gradient(circle at 76% 52%, rgba(34, 108, 82, 0.22), transparent 54%)",
-          color: "#ffffff",
-          padding: "40px 44px 40px 76px",
-          fontFamily:
-            fonts.length > 0
-              ? "Fredoka, system-ui, -apple-system, sans-serif"
-              : "system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
-          position: "relative",
-        },
-      },
-      renderSnowDotsOverlaySvg(),
-      // Left clean minimal invitation stack
-      h(
-        "div",
-        {
-          style: {
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "flex-start",
-            justifyContent: "center",
-            width: "570px",
-            position: "relative",
-          },
-        },
-        // Cute brand wordmark + coral underline swoosh + accent rays
+  let pending = ogImageInFlight.get(cacheKey);
+  if (!pending) {
+    pending = (async () => {
+      const ogCopy = getMinimalOgCopy(
+        effectiveLayout,
+        variantMode,
+        preview.isOpaque
+      );
+      const sceneDataUrl = await getOgSceneDataUrl(effectiveLayout);
+      const sceneSize = OG_SCENE_SIZES[effectiveLayout];
+      const fonts = getFredokaOgFonts();
+
+      const heroArt = sceneDataUrl
+        ? h("img", {
+            src: sceneDataUrl,
+            width: sceneSize.width,
+            height: sceneSize.height,
+            alt: getSceneShareWord(effectiveLayout),
+            style: {
+              width: `${sceneSize.width}px`,
+              height: `${sceneSize.height}px`,
+              objectFit: "contain",
+            },
+          })
+        : renderInlineGiftSvg(280, 300);
+
+      const rawResponse = new ImageResponse(
         h(
           "div",
           {
             style: {
+              width: "100%",
+              height: "100%",
               display: "flex",
               flexDirection: "row",
               alignItems: "center",
-              marginBottom: "28px",
+              justifyContent: "space-between",
+              backgroundColor: "#0d2723",
+              backgroundImage:
+                "radial-gradient(circle at 76% 52%, rgba(34, 108, 82, 0.22), transparent 54%)",
+              color: "#ffffff",
+              padding: "40px 44px 40px 76px",
+              fontFamily:
+                fonts.length > 0
+                  ? "Fredoka, system-ui, -apple-system, sans-serif"
+                  : "system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+              position: "relative",
             },
           },
+          renderSnowDotsOverlaySvg(),
+          // Left clean minimal invitation stack
           h(
             "div",
             {
               style: {
                 display: "flex",
                 flexDirection: "column",
-                alignItems: "center",
+                alignItems: "flex-start",
+                justifyContent: "center",
+                width: "570px",
+                position: "relative",
               },
             },
+            // Cute brand wordmark + coral underline swoosh + accent rays
             h(
-              "span",
-              {
-                style: {
-                  fontSize: "40px",
-                  fontWeight: 700,
-                  letterSpacing: "-0.01em",
-                  lineHeight: 1.05,
-                  color: "#fffdf9",
-                  display: "flex",
-                },
-              },
-              BRAND_MOTTO
-            ),
-            renderBrandWordmarkSwooshSvg()
-          ),
-          renderAccentRaysSvg()
-        ),
-        // Big playful two-line headline
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              flexDirection: "column",
-              fontSize: "82px",
-              fontWeight: 700,
-              lineHeight: 1.04,
-              letterSpacing: "-0.02em",
-              color: "#ffffff",
-              marginBottom: "42px",
-            },
-          },
-          h("span", { style: { display: "flex" } }, ogCopy.line1),
-          h("span", { style: { display: "flex" } }, ogCopy.line2)
-        ),
-        // Coral pill CTA button
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: "#ef4655",
-              color: "#ffffff",
-              padding: "20px 38px",
-              borderRadius: "999px",
-              fontSize: "32px",
-              fontWeight: 700,
-              lineHeight: 1,
-              boxShadow: "0 12px 30px rgba(0, 0, 0, 0.28)",
-            },
-          },
-          h("span", { style: { display: "flex" } }, ogCopy.ctaLabel),
-          renderCtaArrowSvg()
-        ),
-        // Clean subtle domain below CTA (only shown when non-localhost URL is configured)
-        displayDomain
-          ? h(
               "div",
               {
                 style: {
                   display: "flex",
-                  marginTop: "28px",
-                  fontSize: "26px",
-                  fontWeight: 500,
-                  letterSpacing: "0.01em",
-                  color: "#b5d0c7",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  marginBottom: "28px",
                 },
               },
-              displayDomain
-            )
-          : null
-      ),
-      // Right seamless hero illustration
-      h(
-        "div",
+              h(
+                "div",
+                {
+                  style: {
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                  },
+                },
+                h(
+                  "span",
+                  {
+                    style: {
+                      fontSize: "40px",
+                      fontWeight: 700,
+                      letterSpacing: "-0.01em",
+                      lineHeight: 1.05,
+                      color: "#fffdf9",
+                      display: "flex",
+                    },
+                  },
+                  BRAND_MOTTO
+                ),
+                renderBrandWordmarkSwooshSvg()
+              ),
+              renderAccentRaysSvg()
+            ),
+            // Big playful two-line headline
+            h(
+              "div",
+              {
+                style: {
+                  display: "flex",
+                  flexDirection: "column",
+                  fontSize: "82px",
+                  fontWeight: 700,
+                  lineHeight: 1.04,
+                  letterSpacing: "-0.02em",
+                  color: "#ffffff",
+                  marginBottom: "42px",
+                },
+              },
+              h("span", { style: { display: "flex" } }, ogCopy.line1),
+              h("span", { style: { display: "flex" } }, ogCopy.line2)
+            ),
+            // Coral pill CTA button
+            h(
+              "div",
+              {
+                style: {
+                  display: "flex",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  backgroundColor: "#ef4655",
+                  color: "#ffffff",
+                  padding: "20px 38px",
+                  borderRadius: "999px",
+                  fontSize: "32px",
+                  fontWeight: 700,
+                  lineHeight: 1,
+                  boxShadow: "0 12px 30px rgba(0, 0, 0, 0.28)",
+                },
+              },
+              h("span", { style: { display: "flex" } }, ogCopy.ctaLabel),
+              renderCtaArrowSvg()
+            ),
+            // Clean subtle domain below CTA (only shown when non-localhost URL is configured)
+            displayDomain
+              ? h(
+                  "div",
+                  {
+                    style: {
+                      display: "flex",
+                      marginTop: "28px",
+                      fontSize: "26px",
+                      fontWeight: 500,
+                      letterSpacing: "0.01em",
+                      color: "#b5d0c7",
+                    },
+                  },
+                  displayDomain
+                )
+              : null
+          ),
+          // Right seamless hero illustration
+          h(
+            "div",
+            {
+              style: {
+                width: "540px",
+                height: "560px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                position: "relative",
+              },
+            },
+            heroArt
+          )
+        ),
         {
-          style: {
-            width: "540px",
-            height: "560px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            position: "relative",
-          },
-        },
-        heroArt
-      )
-    ),
-    {
-      width: 1200,
-      height: 630,
-      ...(fonts.length > 0 ? { fonts } : {}),
-    }
-  );
+          width: 1200,
+          height: 630,
+          ...(fonts.length > 0 ? { fonts } : {}),
+        }
+      );
 
-  return compressShareImageResponse(
-    rawResponse,
-    "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400"
+      const bytes = await compressShareImageToBytes(rawResponse, {
+        quality: 88,
+        dither: 1.0,
+        effort: 3,
+      });
+      ogImageBufferCache.set(cacheKey, bytes);
+      return bytes;
+    })().finally(() => {
+      ogImageInFlight.delete(cacheKey);
+    });
+    ogImageInFlight.set(cacheKey, pending);
+  }
+
+  const finalBytes = await pending;
+  return buildPngResponse(
+    finalBytes,
+    OG_CACHE_CONTROL,
+    OG_CDN_CACHE_CONTROL
   );
+}
+
+async function compressShareImageToBytes(
+  rawResponse: ImageResponse,
+  options?: { quality?: number; dither?: number; effort?: number }
+): Promise<Uint8Array> {
+  const rawBuffer = Buffer.from(await rawResponse.arrayBuffer());
+  try {
+    const optimizedPng = await sharp(rawBuffer)
+      .png({
+        palette: true,
+        quality: options?.quality ?? 82,
+        ...(options?.dither !== undefined ? { dither: options.dither } : {}),
+        compressionLevel: 9,
+        effort: options?.effort ?? 3,
+      })
+      .toBuffer();
+    return new Uint8Array(optimizedPng);
+  } catch {
+    return new Uint8Array(rawBuffer);
+  }
 }
 
 async function compressShareImageResponse(
   rawResponse: ImageResponse,
   cacheControl: string,
+  cdnCacheControl: string,
   extraHeaders?: Record<string, string>
 ): Promise<Response> {
   try {
-    const rawBuffer = Buffer.from(await rawResponse.arrayBuffer());
-    const optimizedPng = await sharp(rawBuffer)
-      .png({ palette: true, quality: 90, dither: 1.0, compressionLevel: 9, effort: 5 })
-      .toBuffer();
-
-    return new Response(new Uint8Array(optimizedPng), {
-      status: 200,
-      headers: {
-        "Content-Type": "image/png",
-        "Content-Length": String(optimizedPng.byteLength),
-        "Cache-Control": cacheControl,
-        ...extraHeaders,
-      },
-    });
+    const optimizedBytes = await compressShareImageToBytes(rawResponse);
+    return buildPngResponse(
+      optimizedBytes,
+      cacheControl,
+      cdnCacheControl,
+      extraHeaders
+    );
   } catch {
     return rawResponse;
   }
@@ -1066,7 +1187,7 @@ export async function renderWallStoryImage(
     isOpaque: preview.isOpaque,
   });
 
-  const sceneDataUrl = getSceneDataUrl(effectiveLayout);
+  const sceneDataUrl = await getSceneDataUrl(effectiveLayout, 580, 774);
   const resolvedSiteUrl = (preview.siteUrl || getSiteUrl()).replace(/\/+$/, "");
   const displayDomain = resolvedSiteUrl.replace(/^https?:\/\//, "");
 
@@ -1367,7 +1488,8 @@ export async function renderWallStoryImage(
 
   return compressShareImageResponse(
     rawResponse,
-    "public, max-age=120, s-maxage=120, stale-while-revalidate=600",
+    STORY_CACHE_CONTROL,
+    STORY_CDN_CACHE_CONTROL,
     { "X-Robots-Tag": "noindex, nofollow, noarchive" }
   );
 }

@@ -607,7 +607,14 @@ export function HelpClient() {
             <span>
               Your email, wall link, and message are strictly private and stored
               securely for the site administrator only. Nothing submitted here
-              is ever shown publicly.
+              is ever shown publicly. Need direct email help? Write to{" "}
+              <a
+                href="mailto:decomywall05@gmail.com"
+                className="font-semibold text-[#e4ca90] underline underline-offset-2 hover:text-[#f5f8f4]"
+              >
+                decomywall05@gmail.com
+              </a>
+              .
             </span>
           </p>
         </section>
