@@ -34,6 +34,7 @@ import {
 import type {
   LayoutKey,
   PublicContributionDTO,
+  ThemeKey,
   TopperKey,
 } from '@/types/yearwoven';
 import { FLOOR_GIFTS_PER_STAGE_PAGE, GIFTS_PER_STAGE_PAGE } from './CuteWallStage';
@@ -50,6 +51,10 @@ export interface WallPhotoStoryModalProps {
   contributions: PublicContributionDTO[];
   initialPage?: number;
   isSample?: boolean;
+  /** Optional live 3D WebGL PNG data URL captured from ThreeWallStage */
+  snapshot3DDataUrl?: string | null;
+  /** Active winter sky mood so the 9:16 Story Card matches the user's chosen sky */
+  mood?: ThemeKey;
 }
 
 const SCENE_OPTIONS: ReadonlyArray<{
@@ -216,6 +221,52 @@ function drawImageCover(
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
+const STORY_MOOD_PALETTES: Record<
+  string,
+  { top: string; mid: string; bot: string; glow1: string; glow2: string; accent: string }
+> = {
+  moonlit: {
+    top: '#081428',
+    mid: '#122b4f',
+    bot: '#09182e',
+    glow1: 'rgba(130, 198, 255, 0.28)',
+    glow2: 'rgba(255, 214, 128, 0.24)',
+    accent: '#f3dfb1',
+  },
+  aurora: {
+    top: '#061c22',
+    mid: '#0d3b3c',
+    bot: '#071d22',
+    glow1: 'rgba(72, 232, 186, 0.28)',
+    glow2: 'rgba(210, 181, 121, 0.24)',
+    accent: '#a7f5dc',
+  },
+  blush: {
+    top: '#1b112e',
+    mid: '#422048',
+    bot: '#201028',
+    glow1: 'rgba(255, 146, 194, 0.30)',
+    glow2: 'rgba(255, 218, 152, 0.24)',
+    accent: '#ffd0e5',
+  },
+  twilight: {
+    top: '#100d2b',
+    mid: '#281d59',
+    bot: '#120e30',
+    glow1: 'rgba(176, 142, 255, 0.30)',
+    glow2: 'rgba(255, 214, 138, 0.22)',
+    accent: '#e2d2ff',
+  },
+  fireside: {
+    top: '#1c1010',
+    mid: '#3e211c',
+    bot: '#1a0e10',
+    glow1: 'rgba(255, 180, 102, 0.30)',
+    glow2: 'rgba(220, 88, 106, 0.26)',
+    accent: '#ffe2a8',
+  },
+};
+
 async function renderWallPhotoStoryCanvas(params: {
   recipientName: string;
   layoutKey: LayoutKey;
@@ -228,6 +279,9 @@ async function renderWallPhotoStoryCanvas(params: {
   displayDomain: string;
   topperSvg: SVGSVGElement | null;
   charmSvgs: Array<SVGSVGElement | null>;
+  mood?: ThemeKey;
+  use3DSnapshot?: boolean;
+  snapshot3DDataUrl?: string | null;
 }): Promise<{ blob: Blob; dataUrl: string }> {
   const width = 1080;
   const height = 1920;
@@ -240,32 +294,65 @@ async function renderWallPhotoStoryCanvas(params: {
     throw new Error('Canvas context unavailable');
   }
 
-  // 1. Deep evergreen celebration background + warm gold & coral aura
-  ctx.fillStyle = '#0b2522';
+  // 1. Mood-matched starry winter celebration sky + moonlight + snow specks
+  const pal = STORY_MOOD_PALETTES[params.mood ?? 'moonlit'] ?? STORY_MOOD_PALETTES.moonlit;
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+  skyGrad.addColorStop(0, pal.top);
+  skyGrad.addColorStop(0.48, pal.mid);
+  skyGrad.addColorStop(1, pal.bot);
+  ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, width, height);
 
-  const goldGlow = ctx.createRadialGradient(230, 260, 40, 230, 260, 640);
-  goldGlow.addColorStop(0, 'rgba(210, 181, 121, 0.28)');
-  goldGlow.addColorStop(1, 'rgba(11, 37, 34, 0)');
-  ctx.fillStyle = goldGlow;
+  const glow1 = ctx.createRadialGradient(230, 260, 40, 230, 260, 680);
+  glow1.addColorStop(0, pal.glow1);
+  glow1.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow1;
   ctx.fillRect(0, 0, width, height);
 
-  const coralGlow = ctx.createRadialGradient(860, 1560, 40, 860, 1560, 640);
-  coralGlow.addColorStop(0, 'rgba(199, 68, 73, 0.28)');
-  coralGlow.addColorStop(1, 'rgba(11, 37, 34, 0)');
-  ctx.fillStyle = coralGlow;
+  const glow2 = ctx.createRadialGradient(860, 1520, 40, 860, 1520, 680);
+  glow2.addColorStop(0, pal.glow2);
+  glow2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow2;
   ctx.fillRect(0, 0, width, height);
+
+  // Soft glowing winter moon in upper right
+  const moonHalo = ctx.createRadialGradient(925, 178, 12, 925, 178, 128);
+  moonHalo.addColorStop(0, 'rgba(255, 246, 206, 0.45)');
+  moonHalo.addColorStop(0.5, 'rgba(255, 232, 168, 0.14)');
+  moonHalo.addColorStop(1, 'rgba(255, 232, 168, 0)');
+  ctx.fillStyle = moonHalo;
+  ctx.beginPath();
+  ctx.arc(925, 178, 128, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff5cf';
+  ctx.beginPath();
+  ctx.arc(925, 178, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Gentle falling snow specks across the story card
+  const snowCoords: Array<[number, number, number, number]> = [
+    [95, 240, 4, 0.55], [190, 120, 3, 0.45], [340, 78, 3.5, 0.5], [720, 92, 4, 0.55],
+    [830, 260, 3, 0.45], [990, 340, 4.5, 0.5], [88, 520, 3.5, 0.4], [980, 680, 3.5, 0.45],
+    [76, 860, 4, 0.45], [1005, 960, 4, 0.5], [94, 1180, 3.5, 0.45], [985, 1250, 4, 0.45],
+    [120, 1520, 3.5, 0.4], [960, 1590, 3, 0.45], [220, 1810, 4, 0.4], [850, 1825, 3.5, 0.45],
+  ];
+  for (const [sx, sy, sr, sa] of snowCoords) {
+    ctx.fillStyle = `rgba(255, 252, 244, ${sa})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Subtle decorative four-point stars
-  drawFourPointStar(ctx, 124, 150, 16, '#e4ca90');
-  drawFourPointStar(ctx, 956, 190, 14, '#f3dfb1');
-  drawFourPointStar(ctx, 132, 1340, 12, '#e4ca90');
+  drawFourPointStar(ctx, 124, 150, 16, pal.accent);
+  drawFourPointStar(ctx, 956, 275, 14, '#f3dfb1');
+  drawFourPointStar(ctx, 132, 1340, 13, pal.accent);
   drawFourPointStar(ctx, 944, 1320, 17, '#f3dfb1');
-  drawFourPointStar(ctx, 170, 560, 10, '#f3dfb1');
-  drawFourPointStar(ctx, 916, 620, 11, '#e4ca90');
+  drawFourPointStar(ctx, 148, 560, 11, '#f3dfb1');
+  drawFourPointStar(ctx, 932, 620, 12, pal.accent);
 
   // Outer warm gold frame
-  ctx.strokeStyle = 'rgba(210, 181, 121, 0.44)';
+  ctx.strokeStyle = 'rgba(243, 223, 177, 0.46)';
   ctx.lineWidth = 3;
   drawRoundedRect(ctx, 36, 36, width - 72, height - 72, 48);
   ctx.stroke();
@@ -359,47 +446,79 @@ async function renderWallPhotoStoryCanvas(params: {
   drawRoundedRect(ctx, stageX, stageY, stageW, stageH, 34);
   ctx.clip();
 
-  ctx.fillStyle = '#12332d';
+  ctx.fillStyle = pal.mid;
   ctx.fillRect(stageX, stageY, stageW, stageH);
 
-  // Load 3D backdrop + topper SVG + up to 12 real gift charm SVGs in parallel
-  const sceneSrc = SCENE_IMAGE_MAP[params.layoutKey] ?? SCENE_IMAGE_MAP.wish_tree;
-  const [sceneImg, topperImg, ...charmImgs] = await Promise.all([
-    loadImage(sceneSrc),
-    svgElementToImage(params.topperSvg, 160),
-    ...params.charmSvgs.map((el) => svgElementToImage(el, 140)),
-  ]);
+  const live3DImg =
+    params.use3DSnapshot && params.snapshot3DDataUrl
+      ? await loadImage(params.snapshot3DDataUrl)
+      : null;
 
-  if (sceneImg) {
-    drawImageCover(ctx, sceneImg, stageX, stageY, stageW, stageH);
-  }
+  if (live3DImg) {
+    drawImageCover(ctx, live3DImg, stageX, stageY, stageW, stageH);
 
-  // Subtle top & bottom pine vignette matching live wall stage
-  const topFade = ctx.createLinearGradient(0, stageY, 0, stageY + 120);
-  topFade.addColorStop(0, 'rgba(11, 37, 34, 0.52)');
-  topFade.addColorStop(1, 'rgba(11, 37, 34, 0)');
-  ctx.fillStyle = topFade;
-  ctx.fillRect(stageX, stageY, stageW, 120);
+    // Subtle soft bottom vignette so badge stays crisp
+    const botFade3d = ctx.createLinearGradient(0, stageY + stageH - 110, 0, stageY + stageH);
+    botFade3d.addColorStop(0, 'rgba(8, 18, 34, 0)');
+    botFade3d.addColorStop(1, 'rgba(8, 18, 34, 0.45)');
+    ctx.fillStyle = botFade3d;
+    ctx.fillRect(stageX, stageY + stageH - 110, stageW, 110);
 
-  const botFade = ctx.createLinearGradient(0, stageY + stageH - 130, 0, stageY + stageH);
-  botFade.addColorStop(0, 'rgba(11, 37, 34, 0)');
-  botFade.addColorStop(1, 'rgba(11, 37, 34, 0.65)');
-  ctx.fillStyle = botFade;
-  ctx.fillRect(stageX, stageY + stageH - 130, stageW, 130);
+    // Cute floating "3D LIVE" badge in top-right of the photo frame
+    const badgeW = 132;
+    const badgeH = 44;
+    const badgeX = stageX + stageW - badgeW - 20;
+    const badgeY = stageY + 20;
+    ctx.fillStyle = 'rgba(10, 20, 38, 0.78)';
+    ctx.strokeStyle = 'rgba(243, 223, 177, 0.85)';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffe599';
+    ctx.font = '700 22px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('3D WALL', badgeX + badgeW / 2, badgeY + badgeH / 2 + 1);
+  } else {
+    // Load 2D backdrop + topper SVG + up to 12 real gift charm SVGs in parallel
+    const sceneSrc = SCENE_IMAGE_MAP[params.layoutKey] ?? SCENE_IMAGE_MAP.wish_tree;
+    const [sceneImg, topperImg, ...charmImgs] = await Promise.all([
+      loadImage(sceneSrc),
+      svgElementToImage(params.topperSvg, 160),
+      ...params.charmSvgs.map((el) => svgElementToImage(el, 140)),
+    ]);
 
-  // Draw Cute Topper at calibrated SCENE_TOPPER_POSITION
-  const topperPos = SCENE_TOPPER_POSITION[params.layoutKey] ?? SCENE_TOPPER_POSITION.wish_tree;
-  if (topperImg) {
-    const tSize = Math.round((topperPos.size / 390) * stageW * 1.04);
-    const tx = stageX + (topperPos.x / 100) * stageW;
-    const ty = stageY + (topperPos.y / 100) * stageH;
-    ctx.save();
-    ctx.shadowColor = 'rgba(4, 15, 13, 0.42)';
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetY = 6;
-    ctx.drawImage(topperImg, tx - tSize / 2, ty - tSize / 2, tSize, tSize);
-    ctx.restore();
-  }
+    if (sceneImg) {
+      drawImageCover(ctx, sceneImg, stageX, stageY, stageW, stageH);
+    }
+
+    // Subtle top & bottom pine vignette matching live wall stage
+    const topFade = ctx.createLinearGradient(0, stageY, 0, stageY + 120);
+    topFade.addColorStop(0, 'rgba(11, 37, 34, 0.52)');
+    topFade.addColorStop(1, 'rgba(11, 37, 34, 0)');
+    ctx.fillStyle = topFade;
+    ctx.fillRect(stageX, stageY, stageW, 120);
+
+    const botFade = ctx.createLinearGradient(0, stageY + stageH - 130, 0, stageY + stageH);
+    botFade.addColorStop(0, 'rgba(11, 37, 34, 0)');
+    botFade.addColorStop(1, 'rgba(11, 37, 34, 0.65)');
+    ctx.fillStyle = botFade;
+    ctx.fillRect(stageX, stageY + stageH - 130, stageW, 130);
+
+    // Draw Cute Topper at calibrated SCENE_TOPPER_POSITION
+    const topperPos = SCENE_TOPPER_POSITION[params.layoutKey] ?? SCENE_TOPPER_POSITION.wish_tree;
+    if (topperImg) {
+      const tSize = Math.round((topperPos.size / 390) * stageW * 1.04);
+      const tx = stageX + (topperPos.x / 100) * stageW;
+      const ty = stageY + (topperPos.y / 100) * stageH;
+      ctx.save();
+      ctx.shadowColor = 'rgba(4, 15, 13, 0.42)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 6;
+      ctx.drawImage(topperImg, tx - tSize / 2, ty - tSize / 2, tSize, tSize);
+      ctx.restore();
+    }
 
   // Draw up to 12 hanging gift charms + up to 4 grounded under-scene gift boxes
   const slots = SCENE_GIFT_SLOTS[params.layoutKey] ?? SCENE_GIFT_SLOTS.wish_tree;
@@ -505,6 +624,7 @@ async function renderWallPhotoStoryCanvas(params: {
     ctx.textBaseline = 'middle';
     ctx.fillText(moreLabel, mx + mw / 2, my + mh / 2 + 1);
   }
+  } // End 3D vs 2D wall branch
 
   ctx.restore(); // End wall clip
 
@@ -577,11 +697,14 @@ async function renderWallPhotoStoryCanvas(params: {
   ctx.font = '600 23px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.fillText('No sign-up needed · Free shining gifts', textAnchorX, boxY + 206);
 
-  // 6. Clean Footer Domain Mark
+  // 6. Inviting Viral Footer Domain Mark
   ctx.textAlign = 'center';
+  ctx.fillStyle = '#f3dfb1';
+  ctx.font = '700 25px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText(`Make your own free 3D wall · ${params.displayDomain}`, width / 2, 1756);
   ctx.fillStyle = '#9db7ae';
-  ctx.font = '700 24px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText(`${BRAND_NAME} · ${params.displayDomain}`, width / 2, 1762);
+  ctx.font = '600 21px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillText(`${BRAND_NAME} · 3D Tree, Fairy Wall & Gift House`, width / 2, 1796);
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
@@ -609,8 +732,13 @@ export function WallPhotoStoryModal({
   contributions,
   initialPage = 0,
   isSample = false,
+  snapshot3DDataUrl = null,
+  mood,
 }: WallPhotoStoryModalProps) {
   const [selectedLayout, setSelectedLayout] = React.useState<LayoutKey>(layoutKey);
+  const [viewMode, setViewMode] = React.useState<'3d' | '2d'>(
+    snapshot3DDataUrl ? '3d' : '2d'
+  );
   const [page, setPage] = React.useState(initialPage);
   const [hideFriendNames, setHideFriendNames] = React.useState(false);
   const [headline, setHeadline] = React.useState(() =>
@@ -636,11 +764,12 @@ export function WallPhotoStoryModal({
   React.useEffect(() => {
     if (!open) return;
     setSelectedLayout(layoutKey);
+    setViewMode(snapshot3DDataUrl ? '3d' : '2d');
     setPage(initialPage);
     setHeadline(buildWallPhotoStoryPresets(contributions.length, layoutKey)[0]);
     setStatusMessage(null);
     setLinkCopied(false);
-  }, [open, layoutKey, initialPage, contributions.length]);
+  }, [open, layoutKey, initialPage, contributions.length, snapshot3DDataUrl]);
 
   const { hangingGifts, floorGifts } = React.useMemo(() => {
     const hang: PublicContributionDTO[] = [];
@@ -690,6 +819,9 @@ export function WallPhotoStoryModal({
     [shareUrl]
   );
 
+  const canUse3DSnapshot = Boolean(snapshot3DDataUrl) && selectedLayout === layoutKey;
+  const effectiveUse3D = viewMode === '3d' && canUse3DSnapshot;
+
   const generateCurrentCanvas = React.useCallback(async () => {
     const container = svgStagingRef.current;
     const topperSvg =
@@ -714,6 +846,9 @@ export function WallPhotoStoryModal({
       displayDomain,
       topperSvg,
       charmSvgs,
+      mood,
+      use3DSnapshot: effectiveUse3D,
+      snapshot3DDataUrl,
     });
   }, [
     recipientName,
@@ -725,6 +860,9 @@ export function WallPhotoStoryModal({
     shareUrl,
     isSample,
     displayDomain,
+    mood,
+    effectiveUse3D,
+    snapshot3DDataUrl,
   ]);
 
   // Re-render live 9:16 preview whenever options change while modal is open
@@ -870,8 +1008,46 @@ export function WallPhotoStoryModal({
           </div>
         </div>
 
-        {/* Scene Switcher + Optional Page Selector (for walls with > 12 gifts like 30 gifts!) */}
+        {/* 3D / 2D Wall PNG Switcher + Scene Switcher + Optional Page Selector */}
         <div className="flex flex-wrap items-center justify-between gap-2">
+          {snapshot3DDataUrl ? (
+            <div
+              className="inline-flex items-center gap-1 rounded-full border border-[#d2b579]/45 bg-[#0b2522]/90 p-1"
+              role="group"
+              aria-label="Choose 3D or 2D wall preview for Story"
+            >
+              <button
+                type="button"
+                aria-pressed={effectiveUse3D}
+                onClick={() => {
+                  setSelectedLayout(layoutKey);
+                  setViewMode('3d');
+                }}
+                className={[
+                  'rounded-full px-3 py-1 text-xs font-bold transition-colors',
+                  effectiveUse3D
+                    ? 'bg-[#e4ca90] text-[#081a17] shadow-xs'
+                    : 'text-[#c2d4cd] hover:text-white',
+                ].join(' ')}
+              >
+                3D PNG
+              </button>
+              <button
+                type="button"
+                aria-pressed={!effectiveUse3D}
+                onClick={() => setViewMode('2d')}
+                className={[
+                  'rounded-full px-3 py-1 text-xs font-bold transition-colors',
+                  !effectiveUse3D
+                    ? 'bg-[#e4ca90] text-[#081a17] shadow-xs'
+                    : 'text-[#c2d4cd] hover:text-white',
+                ].join(' ')}
+              >
+                2D PNG
+              </button>
+            </div>
+          ) : null}
+
           <div
             className="inline-flex items-center gap-1 rounded-full border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] p-1"
             role="group"

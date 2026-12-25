@@ -53,6 +53,7 @@ export interface ThreeWallStageProps {
   emptyEyebrow?: string;
   emptyTitle?: string;
   emptyDescription?: string;
+  hideEmptyOverlay?: boolean;
 }
 
 interface HungEntry {
@@ -126,6 +127,7 @@ export function ThreeWallStage({
   emptyEyebrow,
   emptyTitle,
   emptyDescription,
+  hideEmptyOverlay = false,
 }: ThreeWallStageProps) {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const canvasHostRef = React.useRef<HTMLDivElement | null>(null);
@@ -351,6 +353,7 @@ export function ThreeWallStage({
         antialias: true,
         powerPreference: 'high-performance',
         alpha: false,
+        preserveDrawingBuffer: true,
       });
     } catch {
       setWebglError(true);
@@ -371,6 +374,7 @@ export function ThreeWallStage({
     renderer.shadowMap.autoUpdate = false;
 
     const canvas = renderer.domElement;
+    canvas.dataset.threeStageCanvas = 'true';
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.height = '100%';
@@ -1029,7 +1033,7 @@ export function ThreeWallStage({
       ) : null}
 
       {/* Empty state overlay matching CuteWallStage */}
-      {!hasGifts ? (
+      {!hasGifts && !hideEmptyOverlay ? (
         <div className="absolute inset-x-4 bottom-4 z-20 rounded-[22px] border border-white/15 bg-black/55 px-4 py-4 text-center text-[#f5f8f4] shadow-xl backdrop-blur-md space-y-2">
           <p className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#e4ca90]">
             <SparkIcon size={12} />

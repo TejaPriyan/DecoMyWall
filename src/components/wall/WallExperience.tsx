@@ -394,6 +394,27 @@ export function WallExperience({
   const router = useRouter();
   const [shareOpen, setShareOpen] = React.useState(false);
   const [wallPhotoStoryOpen, setWallPhotoStoryOpen] = React.useState(false);
+  const [captured3DSnapshot, setCaptured3DSnapshot] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!shareOpen && !wallPhotoStoryOpen) return;
+    if (typeof document === 'undefined') return;
+    try {
+      const threeCanvas = document.querySelector(
+        'canvas[data-three-stage-canvas="true"]'
+      ) as HTMLCanvasElement | null;
+      if (threeCanvas && threeCanvas.width > 0 && threeCanvas.height > 0) {
+        const dataUrl = threeCanvas.toDataURL('image/png');
+        if (dataUrl && dataUrl.startsWith('data:image/png')) {
+          setCaptured3DSnapshot(dataUrl);
+          return;
+        }
+      }
+    } catch {
+      // Fallback to 2D Story Card if WebGL canvas readback is unavailable
+    }
+    setCaptured3DSnapshot(null);
+  }, [shareOpen, wallPhotoStoryOpen]);
   const [ownerToolsOpen, setOwnerToolsOpen] = React.useState(false);
   const [samplePosterOpen, setSamplePosterOpen] = React.useState(false);
   const [ownerPrivacyBusy, setOwnerPrivacyBusy] =
@@ -1099,6 +1120,7 @@ export function WallExperience({
                   emptyTitle={emptyTitle}
                   emptyDescription={emptyDescription}
                   emptyAction={emptyAction}
+                  hideEmptyOverlay={!hasActiveFilter}
                 />
               );
             }
@@ -1120,6 +1142,7 @@ export function WallExperience({
                 emptyTitle={emptyTitle}
                 emptyDescription={emptyDescription}
                 emptyAction={emptyAction}
+                hideEmptyOverlay={!hasActiveFilter}
               />
             );
           })()}
@@ -1717,6 +1740,8 @@ export function WallExperience({
         contributions={contributions}
         initialPage={safePage}
         isSample={isSample}
+        snapshot3DDataUrl={captured3DSnapshot}
+        mood={activeMood}
       />
 
       {!isSample ? (
@@ -1725,6 +1750,7 @@ export function WallExperience({
           onClose={() => setShareOpen(false)}
           wall={wall}
           giftCount={contributions.length}
+          snapshot3DDataUrl={captured3DSnapshot}
           onOpenWallPhotoStory={() => {
             setShareOpen(false);
             setWallPhotoStoryOpen(true);

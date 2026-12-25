@@ -40,6 +40,7 @@ export interface CuteWallStageProps {
   emptyEyebrow?: string;
   emptyTitle?: string;
   emptyDescription?: string;
+  hideEmptyOverlay?: boolean;
 }
 
 export function CuteWallStage({
@@ -58,6 +59,7 @@ export function CuteWallStage({
   emptyEyebrow,
   emptyTitle,
   emptyDescription,
+  hideEmptyOverlay = false,
 }: CuteWallStageProps) {
   const [internalPage, setInternalPage] = React.useState(0);
 
@@ -321,7 +323,7 @@ export function CuteWallStage({
               );
             })}
           </div>
-        ) : (
+        ) : !hideEmptyOverlay ? (
           <div className="absolute inset-x-4 bottom-5 z-20 rounded-[22px] border border-white/15 bg-black/55 px-4 py-4 text-center text-[#f5f8f4] shadow-xl backdrop-blur-md space-y-2">
             <p className="inline-flex items-center gap-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-[#e4ca90]">
               <SparkIcon size={12} />
@@ -336,7 +338,7 @@ export function CuteWallStage({
             </p>
             {emptyAction ? <div className="pt-1">{emptyAction}</div> : null}
           </div>
-        )}
+        ) : null}
       </CuteSceneBackdrop>
     </section>
   );

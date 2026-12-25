@@ -32,6 +32,7 @@ export interface ShareWallModalProps {
   };
   revealUrl?: string | null;
   giftCount?: number;
+  snapshot3DDataUrl?: string | null;
   onOpenWallPhotoStory?: () => void;
 }
 
@@ -41,6 +42,7 @@ export function ShareWallModal({
   wall,
   revealUrl,
   giftCount = 0,
+  snapshot3DDataUrl = null,
   onOpenWallPhotoStory,
 }: ShareWallModalProps) {
   const [shareFeedback, setShareFeedback] = React.useState<string | null>(null);
@@ -189,18 +191,32 @@ export function ShareWallModal({
 
         {onOpenWallPhotoStory ? (
           <div className="rounded-2xl border border-[#d2b579]/55 bg-[#0b2522] p-3.5 text-[#f5f8f4] space-y-2.5">
-            <div className="space-y-0.5">
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold yw-font-display text-[#f3dfb1]">
-                <StoryCardIcon size={15} className="text-[#e4ca90]" />
-                <span>
-                  {giftCount > 0
-                    ? `Show off your ${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'} on Instagram Story!`
-                    : 'Share your decorated wall photo on Instagram Story'}
-                </span>
-              </p>
-              <p className="text-[11px] leading-relaxed text-[#c2d4cd]">
-                Creates a 9:16 photo of your real wall with all hanging gift charms and a Link Sticker box — secret notes stay hidden.
-              </p>
+            <div className="flex items-center gap-3">
+              {snapshot3DDataUrl ? (
+                <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl border border-[#e4ca90]/60 bg-[#081a17] shadow-md">
+                  <img
+                    src={snapshot3DDataUrl}
+                    alt={`3D preview of ${wall.recipient_display_name}'s wall`}
+                    className="h-full w-full object-cover"
+                  />
+                  <span className="absolute bottom-1 right-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[8px] font-bold text-[#ffe599]">
+                    3D
+                  </span>
+                </div>
+              ) : null}
+              <div className="space-y-0.5 min-w-0">
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold yw-font-display text-[#f3dfb1]">
+                  <StoryCardIcon size={15} className="text-[#e4ca90] shrink-0" />
+                  <span>
+                    {giftCount > 0
+                      ? `Share your ${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'} in 3D & 2D!`
+                      : 'Share your cute 3D & 2D Wall on Story'}
+                  </span>
+                </p>
+                <p className="text-[11px] leading-relaxed text-[#c2d4cd]">
+                  Switch between your real 3D wall PNG and cute 2D art with a Link Sticker box — secret notes stay hidden.
+                </p>
+              </div>
             </div>
             <Button
               type="button"
@@ -211,8 +227,8 @@ export function ShareWallModal({
               onClick={onOpenWallPhotoStory}
             >
               {giftCount > 0
-                ? `Create "I got ${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'}!" Story Photo`
-                : 'Create Wall Photo Story'}
+                ? `Create 3D / 2D Story Card (${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'})`
+                : 'Create Cute 3D / 2D Story Card'}
             </Button>
           </div>
         ) : null}
