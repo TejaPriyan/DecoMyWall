@@ -1736,9 +1736,9 @@ export class WallService {
         approval_mode: input.approval_mode,
         allow_photos: input.allow_photos,
         allow_anonymous: input.allow_anonymous,
-        hide_sender_names_from_visitors: Boolean(
-          input.hide_sender_names_from_visitors
-        ),
+        ...(input.hide_sender_names_from_visitors
+          ? { hide_sender_names_from_visitors: true }
+          : {}),
         pin_hash: hashedPin?.hash ?? null,
         pin_salt: hashedPin?.salt ?? null,
         reveal_at: input.reveal_at ?? null,
