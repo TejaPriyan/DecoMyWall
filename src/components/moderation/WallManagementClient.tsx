@@ -72,6 +72,7 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
   const [activeTab, setActiveTab] = React.useState<string>('moderation');
   const [quickPrivacyBusy, setQuickPrivacyBusy] =
     React.useState<VisibilityMode | null>(null);
+  const [hideNamesBusy, setHideNamesBusy] = React.useState(false);
   const [quickFeedback, setQuickFeedback] = React.useState<{
     kind: 'success' | 'error';
     message: string;
@@ -332,6 +333,69 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
     await loadAll(wall.id);
   };
 
+  const handleQuickHideNames = async (allowSessionRetry = true) => {
+    const nextValue = !Boolean(wall.hide_sender_names_from_visitors);
+    setHideNamesBusy(true);
+    setQuickFeedback(null);
+
+    try {
+      const response = await fetch(`/api/walls/${encodeURIComponent(wall.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hide_sender_names_from_visitors: nextValue }),
+      });
+
+      if (response.status === 401 && allowSessionRetry) {
+        const supabase = createSupabaseBrowserClient();
+        if (supabase) {
+          const { data: refreshed } = await supabase.auth
+            .refreshSession()
+            .catch(() => ({ data: { session: null } }));
+          if (refreshed.session?.user) {
+            await handleQuickHideNames(false);
+            return;
+          }
+        }
+      }
+
+      const data = (await response.json().catch(() => ({}))) as
+        | { wall?: WallSummary }
+        | ApiErrorResponse;
+
+      if (!response.ok) {
+        setQuickFeedback({
+          kind: 'error',
+          message:
+            (data as ApiErrorResponse).error ||
+            'Could not update sender name visibility right now.',
+        });
+        return;
+      }
+
+      if ((data as { wall?: WallSummary }).wall) {
+        setState((prev) =>
+          prev.status === 'ready'
+            ? { ...prev, wall: (data as { wall: WallSummary }).wall }
+            : prev
+        );
+      }
+
+      setQuickFeedback({
+        kind: 'success',
+        message: nextValue
+          ? 'Sender names are now hidden — other visitors see gifts labeled "Secret", while you still see every real name.'
+          : 'Sender names are now visible to other visitors on your wall.',
+      });
+    } catch {
+      setQuickFeedback({
+        kind: 'error',
+        message: 'A network error occurred while updating sender name visibility.',
+      });
+    } finally {
+      setHideNamesBusy(false);
+    }
+  };
+
   const handleQuickVisibility = async (
     nextMode: VisibilityMode,
     allowSessionRetry = true
@@ -522,6 +586,11 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
                   Surprise reveal
                 </Badge>
               )}
+              {wall.hide_sender_names_from_visitors ? (
+                <Badge variant="scheduled" icon={<EyeOffIcon size={12} />}>
+                  Names hidden
+                </Badge>
+              ) : null}
               {wall.has_pin ? (
                 <Badge variant="neutral" icon={<LockIcon size={12} />}>
                   PIN enabled
@@ -650,6 +719,47 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
               );
             })}
           </div>
+
+          <button
+            type="button"
+            aria-pressed={Boolean(wall.hide_sender_names_from_visitors)}
+            disabled={hideNamesBusy}
+            onClick={() => void handleQuickHideNames()}
+            className={[
+              'w-full flex items-start gap-2.5 rounded-[16px] border-2 px-3 py-2.5 text-left transition-all',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--yw-focus-ring)]',
+              wall.hide_sender_names_from_visitors
+                ? 'border-[var(--yw-accent)] bg-[var(--yw-accent-soft)]'
+                : 'border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] hover:border-[var(--yw-border-strong)]',
+            ].join(' ')}
+          >
+            <span
+              className={[
+                'mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full',
+                wall.hide_sender_names_from_visitors
+                  ? 'bg-[var(--yw-accent)] text-white'
+                  : 'bg-[var(--yw-surface)] text-[var(--yw-ink-muted)] border border-[var(--yw-border)]',
+              ].join(' ')}
+            >
+              {wall.hide_sender_names_from_visitors ? (
+                <CheckIcon size={12} />
+              ) : (
+                <EyeOffIcon size={12} />
+              )}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-[var(--yw-ink)] leading-snug">
+                {hideNamesBusy
+                  ? 'Updating...'
+                  : wall.hide_sender_names_from_visitors
+                    ? 'Hide sender names: ON (Friends see "Secret")'
+                    : 'Hide sender names (Friends see "Secret")'}
+              </span>
+              <span className="block text-[0.7rem] text-[var(--yw-ink-muted)] leading-snug">
+                Other users see gifts labeled &quot;Secret&quot; — only you (the wall creator) see who sent each gift
+              </span>
+            </span>
+          </button>
         </div>
       </Card>
 
