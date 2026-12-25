@@ -662,4 +662,120 @@ describe("Reveal Gating, Moderation Modes, Open-When Notes, and DTO Redaction", 
       new Set(PAPER_STYLE_KEYS)
     );
   });
+
+  it("supports wall-wide Secret names with per-gift Show Name overrides while keeping all real names visible to the creator", async () => {
+    const { service } = createTestHarness();
+    const nowMs = Date.parse("2026-12-25T00:00:00.000Z");
+
+    const [wall] = await service.createWalls(
+      creatorId,
+      [
+        {
+          recipient_display_name: "Teja",
+          visibility_mode: "gifts_only",
+          approval_mode: "immediate",
+          allow_anonymous: true,
+        },
+      ],
+      { nowMs }
+    );
+
+    const priya = await service.submitGuestContribution(
+      wall.random_slug,
+      {
+        display_name: "Priya",
+        is_anonymous: false,
+        memory_text: "Best year ever!",
+        consent_accepted: true,
+      },
+      { clientIp: "198.51.100.1", nowMs }
+    );
+    const ari = await service.submitGuestContribution(
+      wall.random_slug,
+      {
+        display_name: "Ari",
+        is_anonymous: false,
+        memory_text: "Happy 2027!",
+        consent_accepted: true,
+      },
+      { clientIp: "198.51.100.2", nowMs }
+    );
+    const trulyAnon = await service.submitGuestContribution(
+      wall.random_slug,
+      {
+        is_anonymous: true,
+        memory_text: "From a mystery admirer",
+        consent_accepted: true,
+      },
+      { clientIp: "198.51.100.3", nowMs }
+    );
+
+    // 1. Creator turns wall-wide Hide sender names ON
+    await service.updateWall(
+      creatorId,
+      wall.id,
+      { hide_sender_names_from_visitors: true },
+      nowMs
+    );
+
+    const visitorAllSecret = await service.getGuestWallBySlug(wall.random_slug, { nowMs });
+    expect(visitorAllSecret.contributions.every((c) => c.is_anonymous)).toBe(true);
+    expect(visitorAllSecret.contributions.every((c) => c.display_name === "Secret friend")).toBe(true);
+
+    // Creator still sees Priya & Ari's real names
+    const ownerAllSecret = await service.getGuestWallBySlug(wall.random_slug, {
+      viewerUserId: creatorId,
+      nowMs,
+    });
+    expect(ownerAllSecret.contributions.find((c) => c.id === priya.contribution.id)?.display_name).toBe("Priya");
+    expect(ownerAllSecret.contributions.find((c) => c.id === ari.contribution.id)?.display_name).toBe("Ari");
+    expect(ownerAllSecret.contributions.find((c) => c.id === trulyAnon.contribution.id)?.display_name).toBeNull();
+
+    // 2. Even while wall-wide Secret is STILL ON, creator taps "Show name" on Priya
+    await service.moderateContribution(
+      creatorId,
+      wall.id,
+      priya.contribution.id,
+      { is_anonymous: false },
+      nowMs
+    );
+
+    const visitorWithPriyaVisible = await service.getGuestWallBySlug(wall.random_slug, { nowMs });
+    expect(visitorWithPriyaVisible.contributions.find((c) => c.id === priya.contribution.id)?.display_name).toBe("Priya");
+    expect(visitorWithPriyaVisible.contributions.find((c) => c.id === priya.contribution.id)?.is_anonymous).toBe(false);
+    expect(visitorWithPriyaVisible.contributions.find((c) => c.id === ari.contribution.id)?.display_name).toBe("Secret friend");
+    expect(visitorWithPriyaVisible.contributions.find((c) => c.id === ari.contribution.id)?.is_anonymous).toBe(true);
+
+    // 3. New gift submitted by Rohan while wall-wide Secret is ON defaults to Secret for visitors, real name for creator
+    const rohan = await service.submitGuestContribution(
+      wall.random_slug,
+      {
+        display_name: "Rohan",
+        is_anonymous: false,
+        memory_text: "Cheers!",
+        consent_accepted: true,
+      },
+      { clientIp: "198.51.100.4", nowMs }
+    );
+    const visitorAfterRohan = await service.getGuestWallBySlug(wall.random_slug, { nowMs });
+    expect(visitorAfterRohan.contributions.find((c) => c.id === rohan.contribution.id)?.display_name).toBe("Secret friend");
+    const ownerAfterRohan = await service.getGuestWallBySlug(wall.random_slug, {
+      viewerUserId: creatorId,
+      nowMs,
+    });
+    expect(ownerAfterRohan.contributions.find((c) => c.id === rohan.contribution.id)?.display_name).toBe("Rohan");
+
+    // 4. Turning wall-wide OFF restores all named gifts while keeping truly anonymous guests anonymous
+    await service.updateWall(
+      creatorId,
+      wall.id,
+      { hide_sender_names_from_visitors: false },
+      nowMs
+    );
+    const visitorAfterOff = await service.getGuestWallBySlug(wall.random_slug, { nowMs });
+    expect(visitorAfterOff.contributions.find((c) => c.id === priya.contribution.id)?.display_name).toBe("Priya");
+    expect(visitorAfterOff.contributions.find((c) => c.id === ari.contribution.id)?.display_name).toBe("Ari");
+    expect(visitorAfterOff.contributions.find((c) => c.id === rohan.contribution.id)?.display_name).toBe("Rohan");
+    expect(visitorAfterOff.contributions.find((c) => c.id === trulyAnon.contribution.id)?.display_name).toBe("Secret friend");
+  });
 });

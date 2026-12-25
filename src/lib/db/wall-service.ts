@@ -148,6 +148,10 @@ export interface WallRepository {
     contributionId: string,
     patch: Partial<Omit<Contribution, "id" | "wall_id" | "created_at">>
   ): Promise<Contribution | null>;
+  setNamedContributionsAnonymous(
+    wallId: string,
+    isAnonymous: boolean
+  ): Promise<void>;
   deleteContribution(wallId: string, contributionId: string): Promise<boolean>;
 
   createMediaRecords(
@@ -559,6 +563,25 @@ export class SupabaseWallRepository implements WallRepository {
       );
     }
     return (data as Contribution | null) ?? null;
+  }
+
+  async setNamedContributionsAnonymous(
+    wallId: string,
+    isAnonymous: boolean
+  ): Promise<void> {
+    const { error } = await this.db
+      .from("contributions")
+      .update({ is_anonymous: isAnonymous })
+      .eq("wall_id", wallId)
+      .not("display_name", "is", null);
+
+    if (error) {
+      throw new ServiceError(
+        500,
+        "DB_ERROR",
+        `Failed to update sender name visibility: ${error.message}`
+      );
+    }
   }
 
   async deleteContribution(
@@ -1104,6 +1127,22 @@ export class InMemoryWallRepository implements WallRepository {
     };
     this.contributions.set(contributionId, updated);
     return { ...updated };
+  }
+
+  async setNamedContributionsAnonymous(
+    wallId: string,
+    isAnonymous: boolean
+  ): Promise<void> {
+    const nowIso = new Date().toISOString();
+    for (const [id, item] of this.contributions.entries()) {
+      if (item.wall_id === wallId && item.display_name !== null) {
+        this.contributions.set(id, {
+          ...item,
+          is_anonymous: isAnonymous,
+          updated_at: nowIso,
+        });
+      }
+    }
   }
 
   async deleteContribution(
@@ -1880,6 +1919,13 @@ export class WallService {
       throw new ServiceError(404, "NOT_FOUND", "Wall not found.");
     }
 
+    if (input.hide_sender_names_from_visitors !== undefined) {
+      await this.repository.setNamedContributionsAnonymous(
+        updated.id,
+        Boolean(input.hide_sender_names_from_visitors)
+      );
+    }
+
     if (input.regenerate_slug) {
       await this.repository.revokeWallInvitesByRole(
         existing.id,
@@ -2496,18 +2542,11 @@ export class WallService {
       );
     }
 
-    // Server-side sender-name masking when the creator enabled "Hide sender names":
-    // Non-creator visitors see every gift labeled "Secret", while the wall creator
-    // always sees the real sender name of every gift.
-    const shouldHideSenderNames =
-      Boolean(wall.hide_sender_names_from_visitors) && !isCreator;
-    if (shouldHideSenderNames) {
-      contributionDtos = contributionDtos.map((dto) => ({
-        ...dto,
-        display_name: "Secret",
-        is_anonymous: true,
-      }));
-    }
+    // Per-gift sender-name masking:
+    // Each contribution's `is_anonymous` flag is the single source of truth so that even when
+    // the creator enabled the wall-wide "Hide sender names" switch, they can still tap
+    // "Show name" on any individual gift to reveal just that person on the tree/wall/house
+    // while everyone else remains labeled "Secret".
 
     return {
       access: "ok",
@@ -2721,7 +2760,8 @@ export class WallService {
       wall_id: wall.id,
       contributor_profile_id: options.viewerUserId ?? null,
       display_name: data.is_anonymous ? null : data.display_name,
-      is_anonymous: data.is_anonymous,
+      is_anonymous:
+        data.is_anonymous || Boolean(wall.hide_sender_names_from_visitors),
       contribution_type: data.contribution_type,
       memory_text: data.memory_text,
       wish_text: data.wish_text,

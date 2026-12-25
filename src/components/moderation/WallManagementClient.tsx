@@ -380,11 +380,13 @@ export function WallManagementClient({ slug }: WallManagementClientProps) {
         );
       }
 
+      await loadAll(wall.id);
+
       setQuickFeedback({
         kind: 'success',
         message: nextValue
-          ? 'Sender names are now hidden — other visitors see gifts labeled "Secret", while you still see every real name.'
-          : 'Sender names are now visible to other visitors on your wall.',
+          ? 'All sender names are now hidden as "Secret" for visitors (you still see every name). Tap "Show name" on any individual gift below to reveal specific people!'
+          : 'All sender names are now visible on your wall (you can still tap "Hide name (Secret)" on any individual gift).',
       });
     } catch {
       setQuickFeedback({
