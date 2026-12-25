@@ -1326,6 +1326,7 @@ export function toPublicWallDTO(wall: Wall, nowMs = Date.now()): PublicWallDTO {
     approval_mode: wall.approval_mode,
     allow_photos: wall.allow_photos,
     allow_anonymous: wall.allow_anonymous,
+    hide_sender_names_from_visitors: Boolean(wall.hide_sender_names_from_visitors),
     has_pin: Boolean(wall.pin_hash && wall.pin_salt),
     reveal_at: wall.reveal_at,
     submissions_close_at: wall.submissions_close_at,
@@ -1373,6 +1374,7 @@ export function toWallSummary(
     approval_mode: wall.approval_mode,
     allow_photos: wall.allow_photos,
     allow_anonymous: wall.allow_anonymous,
+    hide_sender_names_from_visitors: Boolean(wall.hide_sender_names_from_visitors),
     has_pin: Boolean(wall.pin_hash && wall.pin_salt),
     reveal_at: wall.reveal_at,
     submissions_close_at: wall.submissions_close_at,
@@ -1734,6 +1736,9 @@ export class WallService {
         approval_mode: input.approval_mode,
         allow_photos: input.allow_photos,
         allow_anonymous: input.allow_anonymous,
+        hide_sender_names_from_visitors: Boolean(
+          input.hide_sender_names_from_visitors
+        ),
         pin_hash: hashedPin?.hash ?? null,
         pin_salt: hashedPin?.salt ?? null,
         reveal_at: input.reveal_at ?? null,
@@ -1828,6 +1833,9 @@ export class WallService {
     }
     if (input.allow_anonymous !== undefined) {
       patch.allow_anonymous = input.allow_anonymous;
+    }
+    if (input.hide_sender_names_from_visitors !== undefined) {
+      patch.hide_sender_names_from_visitors = input.hide_sender_names_from_visitors;
     }
     if (input.reveal_at !== undefined) {
       patch.reveal_at = input.reveal_at;
@@ -2474,6 +2482,19 @@ export class WallService {
       contributionDtos = visibleContributions.map((c) =>
         toPublicContributionDTO(c, signedMediaMap.get(c.id) ?? [], nowMs)
       );
+    }
+
+    // Server-side sender-name masking when the creator enabled "Hide sender names":
+    // Non-creator visitors see every gift labeled "Secret", while the wall creator
+    // always sees the real sender name of every gift.
+    const shouldHideSenderNames =
+      Boolean(wall.hide_sender_names_from_visitors) && !isCreator;
+    if (shouldHideSenderNames) {
+      contributionDtos = contributionDtos.map((dto) => ({
+        ...dto,
+        display_name: "Secret",
+        is_anonymous: true,
+      }));
     }
 
     return {

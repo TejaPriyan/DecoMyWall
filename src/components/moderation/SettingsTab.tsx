@@ -87,6 +87,9 @@ export function SettingsTab({
   );
   const [allowPhotos, setAllowPhotos] = React.useState(wall.allow_photos);
   const [allowAnonymous, setAllowAnonymous] = React.useState(wall.allow_anonymous);
+  const [hideSenderNames, setHideSenderNames] = React.useState(
+    Boolean(wall.hide_sender_names_from_visitors)
+  );
   const [status, setStatus] = React.useState<WallStatus>(wall.status);
   const [revealAtLocal, setRevealAtLocal] = React.useState(
     toDatetimeLocalValue(wall.reveal_at)
@@ -115,6 +118,7 @@ export function SettingsTab({
     setApprovalMode(wall.approval_mode);
     setAllowPhotos(wall.allow_photos);
     setAllowAnonymous(wall.allow_anonymous);
+    setHideSenderNames(Boolean(wall.hide_sender_names_from_visitors));
     setStatus(wall.status);
     setRevealAtLocal(toDatetimeLocalValue(wall.reveal_at));
     setSubmissionsCloseLocal(toDatetimeLocalValue(wall.submissions_close_at));
@@ -193,6 +197,7 @@ export function SettingsTab({
       approval_mode: approvalMode,
       allow_photos: allowPhotos,
       allow_anonymous: allowAnonymous,
+      hide_sender_names_from_visitors: hideSenderNames,
       status,
       reveal_at: parsedReveal.iso,
       submissions_close_at: parsedClose.iso,
@@ -501,6 +506,12 @@ export function SettingsTab({
           </div>
 
           <div className="space-y-3 pt-2 border-t border-[var(--yw-border)]">
+            <Toggle
+              label="Hide sender names from other visitors"
+              description="Friends see gifts on your wall labeled 'Secret', while you (the wall creator) can always see who sent each gift."
+              checked={hideSenderNames}
+              onChange={setHideSenderNames}
+            />
             <Toggle
               label="Accepting new gifts"
               description="Turn off to pause new gifts while keeping existing ones on the wall."

@@ -428,6 +428,45 @@ export function WallExperience({
   const [deletingWall, setDeletingWall] = React.useState(false);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
+  const [hideNamesBusy, setHideNamesBusy] = React.useState(false);
+
+  const handleQuickHideNamesToggle = React.useCallback(async () => {
+    if (!wall || isSample) return;
+    const nextValue = !Boolean(wall.hide_sender_names_from_visitors);
+    setHideNamesBusy(true);
+    setOwnerActionFeedback(null);
+    try {
+      const response = await fetch(`/api/walls/${encodeURIComponent(wall.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hide_sender_names_from_visitors: nextValue }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as ApiErrorResponse;
+      if (!response.ok) {
+        setOwnerActionFeedback({
+          kind: 'error',
+          message:
+            payload.error || 'Could not update sender name visibility right now.',
+        });
+        return;
+      }
+      await onRefresh?.();
+      setOwnerActionFeedback({
+        kind: 'success',
+        message: nextValue
+          ? 'Sender names are now hidden from other visitors (they see "Secret"), while you still see every name.'
+          : 'Sender names are now visible to visitors on your wall.',
+      });
+    } catch {
+      setOwnerActionFeedback({
+        kind: 'error',
+        message: 'Network error while saving sender name privacy.',
+      });
+    } finally {
+      setHideNamesBusy(false);
+    }
+  }, [wall, isSample, onRefresh]);
+
   const handleQuickVisibilityChange = React.useCallback(
     async (nextMode: VisibilityMode, allowSessionRetry = true) => {
       if (!wall || isSample) return;
@@ -1540,6 +1579,50 @@ export function WallExperience({
                     );
                   })}
                 </div>
+
+                {/* Quick 1-tap toggle: Hide sender names from visitors ("Secret") while creator sees real names */}
+                <button
+                  type="button"
+                  aria-pressed={Boolean(wall.hide_sender_names_from_visitors)}
+                  disabled={hideNamesBusy}
+                  onClick={() => void handleQuickHideNamesToggle()}
+                  className={[
+                    'mt-2 w-full rounded-[16px] border px-3 py-2.5 text-left transition-all',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]',
+                    wall.hide_sender_names_from_visitors
+                      ? 'border-[#e4ca90] bg-[#d2b579]/18 text-[#f5f8f4]'
+                      : 'border-white/12 bg-white/[0.04] text-[#c2d4cd] hover:border-white/30 hover:bg-white/[0.08]',
+                  ].join(' ')}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <span
+                      className={[
+                        'mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border',
+                        wall.hide_sender_names_from_visitors
+                          ? 'border-[#e4ca90]/70 bg-[#d2b579]/25 text-[#f3dfb1]'
+                          : 'border-white/15 bg-white/10 text-[#c2d4cd]',
+                      ].join(' ')}
+                    >
+                      {wall.hide_sender_names_from_visitors ? (
+                        <CheckIcon size={13} />
+                      ) : (
+                        <EyeOffIcon size={13} />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="yw-font-display text-xs font-semibold text-[#f5f8f4] leading-snug">
+                        {hideNamesBusy
+                          ? 'Saving...'
+                          : wall.hide_sender_names_from_visitors
+                            ? 'Hide sender names: ON (Friends see "Secret")'
+                            : 'Hide sender names from other visitors'}
+                      </p>
+                      <p className="text-[11px] leading-relaxed text-[#c2d4cd]">
+                        Friends see gifts labeled &quot;Secret&quot; — only you (the wall creator) see who sent each gift.
+                      </p>
+                    </div>
+                  </div>
+                </button>
               </div>
 
               <div className="space-y-2">

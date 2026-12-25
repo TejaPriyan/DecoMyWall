@@ -139,6 +139,7 @@ export interface Wall {
   approval_mode: ApprovalMode;
   allow_photos: boolean;
   allow_anonymous: boolean;
+  hide_sender_names_from_visitors?: boolean;
   pin_hash: string | null;
   pin_salt: string | null;
   reveal_at: string | null;
@@ -165,6 +166,7 @@ export interface WallSummary {
   approval_mode: ApprovalMode;
   allow_photos: boolean;
   allow_anonymous: boolean;
+  hide_sender_names_from_visitors?: boolean;
   has_pin: boolean;
   reveal_at: string | null;
   submissions_close_at: string | null;
@@ -197,6 +199,7 @@ export interface PublicWallDTO {
   approval_mode: ApprovalMode;
   allow_photos: boolean;
   allow_anonymous: boolean;
+  hide_sender_names_from_visitors?: boolean;
   has_pin: boolean;
   reveal_at: string | null;
   submissions_close_at: string | null;
@@ -338,6 +341,7 @@ export interface CreateWallInput {
   approval_mode?: ApprovalMode;
   allow_photos?: boolean;
   allow_anonymous?: boolean;
+  hide_sender_names_from_visitors?: boolean;
   pin?: string | null;
   reveal_at?: string | null;
   submissions_close_at?: string | null;
@@ -357,6 +361,7 @@ export interface UpdateWallInput {
   approval_mode?: ApprovalMode;
   allow_photos?: boolean;
   allow_anonymous?: boolean;
+  hide_sender_names_from_visitors?: boolean;
   pin?: string | null;
   clear_pin?: boolean;
   reveal_at?: string | null;
