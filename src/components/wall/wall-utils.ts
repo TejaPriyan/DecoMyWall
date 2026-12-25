@@ -32,20 +32,28 @@ export const INITIAL_WALL_FILTERS: WallFilterState = {
 export function getContributorLabel(
   contribution: Pick<PublicContributionDTO, 'display_name' | 'is_anonymous'>
 ): string {
-  if (contribution.is_anonymous) {
+  const trimmed = contribution.display_name?.trim();
+  const isMaskedPlaceholder =
+    !trimmed ||
+    trimmed.toLowerCase() === 'secret' ||
+    trimmed.toLowerCase() === 'secret friend';
+  if (contribution.is_anonymous && isMaskedPlaceholder) {
     return 'Secret friend';
   }
-  const trimmed = contribution.display_name?.trim();
   return trimmed ? trimmed : `A friend from ${MEMORY_YEAR}`;
 }
 
 export function getShortSenderTag(
   contribution: Pick<PublicContributionDTO, 'display_name' | 'is_anonymous'>
 ): string {
-  if (contribution.is_anonymous) {
+  const trimmed = contribution.display_name?.trim();
+  const isMaskedPlaceholder =
+    !trimmed ||
+    trimmed.toLowerCase() === 'secret' ||
+    trimmed.toLowerCase() === 'secret friend';
+  if (contribution.is_anonymous && isMaskedPlaceholder) {
     return 'Secret';
   }
-  const trimmed = contribution.display_name?.trim();
   if (!trimmed) return 'Friend';
   return trimmed.length > 14 ? `${trimmed.slice(0, 13).trimEnd()}...` : trimmed;
 }

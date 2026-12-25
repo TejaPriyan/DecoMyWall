@@ -470,12 +470,14 @@ export const updateContributionModerationSchema = z
     moderation_status: moderationStatusSchema.optional(),
     open_when_reveal_at: optionalIsoDateSchema,
     scheduled_reveal_at: optionalIsoDateSchema,
+    is_anonymous: z.boolean().optional(),
   })
   .refine(
     (v) =>
       v.moderation_status !== undefined ||
       v.open_when_reveal_at !== undefined ||
-      v.scheduled_reveal_at !== undefined,
+      v.scheduled_reveal_at !== undefined ||
+      v.is_anonymous !== undefined,
     {
       message: "Provide at least one moderation field to update.",
     }

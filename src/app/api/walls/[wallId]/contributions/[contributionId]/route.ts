@@ -28,6 +28,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       moderation_status?: ModerationStatus;
       open_when_reveal_at?: string | null;
       scheduled_reveal_at?: string | null;
+      is_anonymous?: boolean;
     }>(request);
 
     const contribution = await auth.service.moderateContribution(

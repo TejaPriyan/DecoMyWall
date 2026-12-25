@@ -115,6 +115,7 @@ export function ModerationTab({
     payload: {
       moderation_status?: ModerationStatus;
       open_when_reveal_at?: string | null;
+      is_anonymous?: boolean;
     },
     successMsg: string
   ) => {
@@ -281,6 +282,11 @@ export function ModerationTab({
                         <Badge variant={badgeVariantForStatus(item.moderation_status)}>
                           {item.moderation_status}
                         </Badge>
+                        {item.display_name && item.is_anonymous ? (
+                          <Badge variant="scheduled" icon={<EyeOffIcon size={11} />}>
+                            Name hidden (Secret)
+                          </Badge>
+                        ) : null}
                       </div>
                       <p className="text-[0.72rem] text-[var(--yw-ink-muted)] flex flex-wrap items-center gap-2">
                         <span>{ornamentMeta.label}</span>
@@ -316,6 +322,29 @@ export function ModerationTab({
                       }
                     >
                       Approve
+                    </Button>
+                  ) : null}
+
+                  {item.display_name ? (
+                    <Button
+                      type="button"
+                      variant={item.is_anonymous ? 'gold' : 'secondary'}
+                      size="sm"
+                      disabled={isBusy}
+                      leftIcon={
+                        item.is_anonymous ? <EyeIcon size={14} /> : <EyeOffIcon size={14} />
+                      }
+                      onClick={() =>
+                        updateContribution(
+                          item.id,
+                          { is_anonymous: !item.is_anonymous },
+                          item.is_anonymous
+                            ? `${author}'s name is now visible to visitors on the wall.`
+                            : `${author}'s name is now hidden as "Secret" for other visitors (only you see ${author}).`
+                        )
+                      }
+                    >
+                      {item.is_anonymous ? 'Show name' : 'Hide name (Secret)'}
                     </Button>
                   ) : null}
 
@@ -355,7 +384,7 @@ export function ModerationTab({
                         )
                       }
                     >
-                      Hide
+                      Hide gift
                     </Button>
                   ) : null}
 

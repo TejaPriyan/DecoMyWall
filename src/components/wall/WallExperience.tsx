@@ -454,6 +454,34 @@ export function WallExperience({
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
 
   const [hideNamesBusy, setHideNamesBusy] = React.useState(false);
+  const [toggleGiftSecretBusy, setToggleGiftSecretBusy] = React.useState(false);
+
+  const handleToggleContributionSecret = React.useCallback(
+    async (contribution: PublicContributionDTO) => {
+      if (!wall || isSample) return;
+      setToggleGiftSecretBusy(true);
+      try {
+        const response = await fetch(
+          `/api/walls/${encodeURIComponent(wall.id)}/contributions/${encodeURIComponent(
+            contribution.id
+          )}`,
+          {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ is_anonymous: !contribution.is_anonymous }),
+          }
+        );
+        if (response.ok) {
+          await onRefresh?.();
+        }
+      } catch {
+        // Ignore transient network errors
+      } finally {
+        setToggleGiftSecretBusy(false);
+      }
+    },
+    [wall, isSample, onRefresh]
+  );
 
   const handleQuickHideNamesToggle = React.useCallback(async () => {
     if (!wall || isSample) return;
@@ -1377,6 +1405,12 @@ export function WallExperience({
         onReport={setReportingContribution}
         onReplyStory={setReplyStoryContribution}
         onHangDemoGift={isSample ? () => setDemoModalOpen(true) : undefined}
+        onToggleSenderSecret={
+          resolvedData.isCreator && !isSample
+            ? (contrib) => void handleToggleContributionSecret(contrib)
+            : undefined
+        }
+        toggleSenderSecretBusy={toggleGiftSecretBusy}
       />
 
       <GiftReplyStoryModal

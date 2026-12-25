@@ -7,6 +7,8 @@ import {
   ArrowRightIcon,
   CalendarIcon,
   CuteGiftCharm,
+  EyeIcon,
+  EyeOffIcon,
   FlagIcon,
   LockIcon,
   SlidersIcon,
@@ -48,6 +50,8 @@ export interface GiftUnwrapModalProps {
   onReport?: (contribution: PublicContributionDTO) => void;
   onReplyStory?: (contribution: PublicContributionDTO) => void;
   onHangDemoGift?: () => void;
+  onToggleSenderSecret?: (contribution: PublicContributionDTO) => void;
+  toggleSenderSecretBusy?: boolean;
 }
 
 export function GiftUnwrapModal({
@@ -67,6 +71,8 @@ export function GiftUnwrapModal({
   onReport,
   onReplyStory,
   onHangDemoGift,
+  onToggleSenderSecret,
+  toggleSenderSecretBusy = false,
 }: GiftUnwrapModalProps) {
   const [nowMs, setNowMs] = React.useState<number | null>(null);
 
@@ -176,6 +182,26 @@ export function GiftUnwrapModal({
                 }}
               >
                 Report
+              </Button>
+            ) : null}
+
+            {!isSealed && isCreator && !isSample && contribution.display_name && onToggleSenderSecret ? (
+              <Button
+                type="button"
+                variant={contribution.is_anonymous ? 'gold' : 'secondary'}
+                size="sm"
+                loading={toggleSenderSecretBusy}
+                loadingText="Saving..."
+                leftIcon={
+                  contribution.is_anonymous ? (
+                    <EyeIcon size={14} />
+                  ) : (
+                    <EyeOffIcon size={14} />
+                  )
+                }
+                onClick={() => onToggleSenderSecret(contribution)}
+              >
+                {contribution.is_anonymous ? 'Name: Secret · Show' : 'Hide name (Secret)'}
               </Button>
             ) : null}
 

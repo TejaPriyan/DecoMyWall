@@ -1400,13 +1400,18 @@ export function toWallSummary(
 export function toPublicContributionDTO(
   contribution: Contribution,
   media: PublicMediaDTO[],
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  options?: { isCreator?: boolean }
 ): PublicContributionDTO {
   const locked = isOpenWhenLocked(contribution, nowMs);
+  const preserveNameForCreator = Boolean(options?.isCreator);
   return {
     id: contribution.id,
     wall_id: contribution.wall_id,
-    display_name: contribution.is_anonymous ? null : contribution.display_name,
+    display_name:
+      contribution.is_anonymous && !preserveNameForCreator
+        ? null
+        : contribution.display_name,
     is_anonymous: contribution.is_anonymous,
     contribution_type: contribution.contribution_type,
     memory_text: contribution.memory_text,
@@ -1475,7 +1480,8 @@ export function toCreatorContributionDTO(
   return {
     id: contribution.id,
     wall_id: contribution.wall_id,
-    display_name: contribution.is_anonymous ? null : contribution.display_name,
+    // Keep original display_name visible to the creator even when masked as Secret from visitors
+    display_name: contribution.display_name,
     is_anonymous: contribution.is_anonymous,
     contribution_type: contribution.contribution_type,
     memory_text: contribution.memory_text,
@@ -2020,6 +2026,7 @@ export class WallService {
       moderation_status?: ModerationStatus;
       open_when_reveal_at?: string | null;
       scheduled_reveal_at?: string | null;
+      is_anonymous?: boolean;
     },
     nowMs = Date.now()
   ): Promise<CreatorContributionDTO> {
@@ -2045,6 +2052,9 @@ export class WallService {
     }
     if (parsed.data.scheduled_reveal_at !== undefined) {
       patch.scheduled_reveal_at = parsed.data.scheduled_reveal_at;
+    }
+    if (parsed.data.is_anonymous !== undefined) {
+      patch.is_anonymous = parsed.data.is_anonymous;
     }
 
     const updated = await this.repository.updateContribution(
@@ -2480,7 +2490,9 @@ export class WallService {
       const signedMediaMap = await this.signMediaByContribution(mediaRows);
 
       contributionDtos = visibleContributions.map((c) =>
-        toPublicContributionDTO(c, signedMediaMap.get(c.id) ?? [], nowMs)
+        toPublicContributionDTO(c, signedMediaMap.get(c.id) ?? [], nowMs, {
+          isCreator,
+        })
       );
     }
 
