@@ -209,12 +209,12 @@ export function ShareWallModal({
                   <StoryCardIcon size={15} className="text-[#e4ca90] shrink-0" />
                   <span>
                     {giftCount > 0
-                      ? `Share your ${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'} in 3D & 2D!`
-                      : 'Share your cute 3D & 2D Wall on Story'}
+                      ? `Cute AI, 3D & 2D Story / Reel Card (${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'})`
+                      : 'Cute AI, 3D & 2D Story / Reel Card (9:16)'}
                   </span>
                 </p>
                 <p className="text-[11px] leading-relaxed text-[#c2d4cd]">
-                  Switch between your real 3D wall PNG and cute 2D art with a Link Sticker box — secret notes stay hidden.
+                  Pick our cute AI artwork, your real 3D wall PNG, or 2D art in 9:16 Story &amp; Reel size — secret notes stay hidden.
                 </p>
               </div>
             </div>
@@ -227,8 +227,8 @@ export function ShareWallModal({
               onClick={onOpenWallPhotoStory}
             >
               {giftCount > 0
-                ? `Create 3D / 2D Story Card (${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'})`
-                : 'Create Cute 3D / 2D Story Card'}
+                ? `Create Cute AI / 3D / 2D Story Card`
+                : 'Create Cute AI / 3D / 2D Story Card'}
             </Button>
           </div>
         ) : null}

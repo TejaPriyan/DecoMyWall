@@ -71,15 +71,28 @@ const SCENE_OPTIONS: ReadonlyArray<{
   { key: 'constellation', label: 'House', Icon: ConstellationIcon },
 ];
 
+const CUTE_AI_STORY_IMAGE_MAP: Record<LayoutKey, string> = {
+  wish_tree: '/assets/story/cute-story-tree.webp',
+  memory_wall: '/assets/story/cute-story-wall.webp',
+  constellation: '/assets/story/cute-story-house.webp',
+};
+
+function getCuteAiStoryHeadline(layoutKey: LayoutKey): string {
+  if (layoutKey === 'memory_wall') return 'Come decorate my wall!';
+  if (layoutKey === 'constellation') return 'Come decorate my house!';
+  return 'Come decorate my tree!';
+}
+
 export function buildWallPhotoStoryPresets(
   giftCount: number,
   layoutKey: LayoutKey
 ): string[] {
   const sceneLabel = getSceneShareLabel(layoutKey);
+  const cuteInvite = getCuteAiStoryHeadline(layoutKey);
   if (giftCount <= 0) {
     return [
+      cuteInvite,
       `Deco my ${MEMORY_YEAR} ${sceneLabel} — send me a gift!`,
-      `Be the first to decorate my ${MEMORY_YEAR} ${sceneLabel}!`,
       `Leave me a secret ${WISH_YEAR} wish!`,
     ];
   }
@@ -87,8 +100,8 @@ export function buildWallPhotoStoryPresets(
   const friendUnit = giftCount === 1 ? 'friend' : 'friends';
   return [
     `I got ${giftCount} ${unit} on my ${MEMORY_YEAR} ${sceneLabel}!`,
+    cuteInvite,
     `${giftCount} ${friendUnit} decorated my ${sceneLabel} — add yours!`,
-    `My ${MEMORY_YEAR} ${sceneLabel} has ${giftCount} ${unit}! Send a ${WISH_YEAR} wish!`,
   ];
 }
 
@@ -273,6 +286,253 @@ const STORY_MOOD_PALETTES: Record<
   },
 };
 
+async function renderCuteAiStoryCanvas(params: {
+  recipientName: string;
+  layoutKey: LayoutKey;
+  totalGifts: number;
+  headline: string;
+  shareUrl: string;
+  includeQr: boolean;
+  displayDomain: string;
+}): Promise<{ blob: Blob; dataUrl: string }> {
+  const width = 1080;
+  const height = 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas context unavailable');
+  }
+
+  // 1. Deep evergreen background matching the AI artwork corners (#08271f)
+  const bgHex = '#08271f';
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle warm inner halo behind artwork center
+  const centerHalo = ctx.createRadialGradient(width / 2, 1020, 80, width / 2, 1020, 620);
+  centerHalo.addColorStop(0, 'rgba(255, 224, 148, 0.11)');
+  centerHalo.addColorStop(1, 'rgba(8, 39, 31, 0)');
+  ctx.fillStyle = centerHalo;
+  ctx.fillRect(0, 0, width, height);
+
+  // Gentle snowflakes & tiny gold stars across the 9:16 card
+  const snowPoints: Array<[number, number, number, number]> = [
+    [92, 130, 3.5, 0.35], [210, 82, 3, 0.3], [880, 120, 4, 0.35], [968, 225, 3, 0.3],
+    [125, 360, 3, 0.28], [940, 410, 3.5, 0.32], [72, 680, 3.5, 0.32], [1004, 740, 4, 0.34],
+    [84, 1140, 3.5, 0.3], [992, 1260, 3.5, 0.32], [118, 1520, 4, 0.3], [952, 1540, 3, 0.32],
+    [164, 1810, 3.5, 0.28], [890, 1835, 3.5, 0.3], [540, 76, 3, 0.28],
+  ];
+  for (const [sx, sy, sr, sa] of snowPoints) {
+    ctx.fillStyle = `rgba(255, 250, 240, ${sa})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  drawFourPointStar(ctx, 132, 238, 12, 'rgba(243, 223, 177, 0.72)');
+  drawFourPointStar(ctx, 942, 286, 14, 'rgba(243, 223, 177, 0.78)');
+  drawFourPointStar(ctx, 112, 1465, 11, 'rgba(243, 223, 177, 0.68)');
+  drawFourPointStar(ctx, 962, 1440, 13, 'rgba(243, 223, 177, 0.72)');
+
+  // 2. Center Hero AI Illustration (drawn first, seamlessly feathered into #08271f)
+  const artSrc = CUTE_AI_STORY_IMAGE_MAP[params.layoutKey] ?? CUTE_AI_STORY_IMAGE_MAP.wish_tree;
+  const artImg = await loadImage(artSrc);
+  const artW = 920;
+  const artH = 1080;
+  const artX = (width - artW) / 2;
+  const artY = 472;
+
+  if (artImg) {
+    ctx.save();
+    drawImageCover(ctx, artImg, artX, artY, artW, artH);
+
+    // Seamless edge feathering on all 4 sides into #08271f so zero box edge shows
+    const topFeather = ctx.createLinearGradient(0, artY, 0, artY + 135);
+    topFeather.addColorStop(0, bgHex);
+    topFeather.addColorStop(1, 'rgba(8, 39, 31, 0)');
+    ctx.fillStyle = topFeather;
+    ctx.fillRect(artX - 4, artY - 4, artW + 8, 140);
+
+    const botFeather = ctx.createLinearGradient(0, artY + artH - 150, 0, artY + artH);
+    botFeather.addColorStop(0, 'rgba(8, 39, 31, 0)');
+    botFeather.addColorStop(1, bgHex);
+    ctx.fillStyle = botFeather;
+    ctx.fillRect(artX - 4, artY + artH - 150, artW + 8, 156);
+
+    const leftFeather = ctx.createLinearGradient(artX, 0, artX + 115, 0);
+    leftFeather.addColorStop(0, bgHex);
+    leftFeather.addColorStop(1, 'rgba(8, 39, 31, 0)');
+    ctx.fillStyle = leftFeather;
+    ctx.fillRect(artX - 4, artY - 4, 120, artH + 8);
+
+    const rightFeather = ctx.createLinearGradient(artX + artW - 115, 0, artX + artW, 0);
+    rightFeather.addColorStop(0, 'rgba(8, 39, 31, 0)');
+    rightFeather.addColorStop(1, bgHex);
+    ctx.fillStyle = rightFeather;
+    ctx.fillRect(artX + artW - 116, artY - 4, 120, artH + 8);
+    ctx.restore();
+  }
+
+  // 3. Signature Brand Mark: "Deco My Wall" + curved coral underline + 3 coral burst rays
+  const brandY = 148;
+  ctx.save();
+  ctx.font = '800 58px Fredoka, "Nunito", system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const brandLabel = 'Deco My Wall';
+  ctx.fillText(brandLabel, width / 2, brandY);
+  const brandW = ctx.measureText(brandLabel).width;
+
+  // Curved coral underline
+  ctx.strokeStyle = '#ff3e5e';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(width / 2 - brandW / 2 + 4, brandY + 42);
+  ctx.quadraticCurveTo(width / 2, brandY + 26, width / 2 + brandW / 2 - 4, brandY + 40);
+  ctx.stroke();
+
+  // 3 cute coral burst sparks to the top-right of brand title
+  const sparkBaseX = width / 2 + brandW / 2 + 22;
+  const sparkBaseY = brandY - 6;
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(sparkBaseX, sparkBaseY - 12);
+  ctx.lineTo(sparkBaseX + 18, sparkBaseY - 30);
+  ctx.moveTo(sparkBaseX + 6, sparkBaseY + 2);
+  ctx.lineTo(sparkBaseX + 32, sparkBaseY - 4);
+  ctx.moveTo(sparkBaseX + 4, sparkBaseY + 16);
+  ctx.lineTo(sparkBaseX + 26, sparkBaseY + 22);
+  ctx.stroke();
+  ctx.restore();
+
+  // 4. Big Cute Bold Headline ("Come decorate my tree!" / custom headline)
+  const headlineText =
+    params.headline.trim() || getCuteAiStoryHeadline(params.layoutKey);
+  const hlSize = headlineText.length > 32 ? 66 : headlineText.length > 22 ? 78 : 92;
+  ctx.save();
+  ctx.font = `800 ${hlSize}px Fredoka, "Nunito", system-ui, -apple-system, sans-serif`;
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.shadowColor = 'rgba(0, 12, 9, 0.45)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  const lines = wrapLines(ctx, headlineText, 920, 2);
+  let hy = 236;
+  for (const line of lines) {
+    ctx.fillText(line, width / 2, hy);
+    hy += hlSize * 1.12;
+  }
+  ctx.restore();
+
+  // Subtle warm gold personalized subline
+  const sceneWord =
+    params.layoutKey === 'memory_wall'
+      ? 'wall'
+      : params.layoutKey === 'constellation'
+        ? 'house'
+        : 'tree';
+  const subline =
+    params.totalGifts > 0
+      ? `${params.recipientName}'s ${sceneWord} · ${params.totalGifts} ${params.totalGifts === 1 ? 'gift' : 'gifts'} hanging · Add yours!`
+      : `${params.recipientName}'s ${sceneWord} · Leave a free secret ${WISH_YEAR} wish!`;
+  ctx.font = '600 30px Fredoka, system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#d8e8e0';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(subline, width / 2, hy + 14);
+
+  // 5. Vibrant Coral-Pink CTA Pill ("Start decorating ->")
+  const pillW = 620;
+  const pillH = 112;
+  const pillX = (width - pillW) / 2;
+  const pillY = 1538;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(255, 58, 92, 0.46)';
+  ctx.shadowBlur = 36;
+  ctx.shadowOffsetY = 12;
+  const pillGrad = ctx.createLinearGradient(pillX, pillY, pillX + pillW, pillY + pillH);
+  pillGrad.addColorStop(0, '#ff4364');
+  pillGrad.addColorStop(1, '#e82c4e');
+  ctx.fillStyle = pillGrad;
+  drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 999);
+  ctx.fill();
+  ctx.restore();
+
+  // Pill label + crisp vector arrow
+  ctx.save();
+  ctx.font = '700 44px Fredoka, system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const ctaText = 'Start decorating';
+  const ctaTextW = ctx.measureText(ctaText).width;
+  const textCenterX = width / 2 - 22;
+  const pillMidY = pillY + pillH / 2 + 2;
+  ctx.fillText(ctaText, textCenterX, pillMidY);
+
+  const arrowStartX = textCenterX + ctaTextW / 2 + 22;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 6.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(arrowStartX, pillMidY);
+  ctx.lineTo(arrowStartX + 28, pillMidY);
+  ctx.moveTo(arrowStartX + 16, pillMidY - 12);
+  ctx.lineTo(arrowStartX + 29, pillMidY);
+  ctx.lineTo(arrowStartX + 16, pillMidY + 12);
+  ctx.stroke();
+  ctx.restore();
+
+  // 6. Clean Domain Name + Optional QR & Link Sticker Hint
+  ctx.font = '600 38px Fredoka, system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#cde0d7';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(params.displayDomain, width / 2, 1712);
+
+  // Subtle dashed Instagram Link Sticker pill at bottom
+  const stickerW = 540;
+  const stickerH = 62;
+  const stickerX = (width - stickerW) / 2;
+  const stickerY = 1776;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.strokeStyle = 'rgba(243, 223, 177, 0.48)';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([10, 8]);
+  drawRoundedRect(ctx, stickerX, stickerY, stickerW, stickerH, 999);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.font = '600 24px system-ui, -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillStyle = '#e7d4a3';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Paste Link Sticker here · Free & no sign-up', width / 2, stickerY + stickerH / 2 + 1);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (result) => {
+        if (result) resolve(result);
+        else reject(new Error('Could not encode Cute AI Story PNG'));
+      },
+      'image/png'
+    );
+  });
+
+  return {
+    blob,
+    dataUrl: canvas.toDataURL('image/png'),
+  };
+}
+
 async function renderWallPhotoStoryCanvas(params: {
   recipientName: string;
   layoutKey: LayoutKey;
@@ -288,7 +548,19 @@ async function renderWallPhotoStoryCanvas(params: {
   mood?: ThemeKey;
   use3DSnapshot?: boolean;
   snapshot3DDataUrl?: string | null;
+  cuteAiMode?: boolean;
 }): Promise<{ blob: Blob; dataUrl: string }> {
+  if (params.cuteAiMode) {
+    return renderCuteAiStoryCanvas({
+      recipientName: params.recipientName,
+      layoutKey: params.layoutKey,
+      totalGifts: params.totalGifts,
+      headline: params.headline,
+      shareUrl: params.shareUrl,
+      includeQr: params.includeQr,
+      displayDomain: params.displayDomain,
+    });
+  }
   const width = 1080;
   const height = 1920;
   const canvas = document.createElement('canvas');
@@ -746,11 +1018,15 @@ export function WallPhotoStoryModal({
   onRequest3DScene,
 }: WallPhotoStoryModalProps) {
   const [selectedLayout, setSelectedLayout] = React.useState<LayoutKey>(layoutKey);
-  const [viewMode, setViewMode] = React.useState<'3d' | '2d'>('3d');
+  const [viewMode, setViewMode] = React.useState<'cute' | '3d' | '2d'>(
+    contributions.length === 0 ? 'cute' : '3d'
+  );
   const [page, setPage] = React.useState(initialPage);
   const [hideFriendNames, setHideFriendNames] = React.useState(false);
   const [headline, setHeadline] = React.useState(() =>
-    buildWallPhotoStoryPresets(contributions.length, layoutKey)[0]
+    contributions.length === 0
+      ? getCuteAiStoryHeadline(layoutKey)
+      : buildWallPhotoStoryPresets(contributions.length, layoutKey)[0]
   );
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   const [rendering, setRendering] = React.useState(false);
@@ -770,16 +1046,26 @@ export function WallPhotoStoryModal({
     }
   }, []);
 
-  // Only reset modal fields when transitioning from closed -> open (never wipe user's 3D/2D choice mid-session!)
+  // Only reset modal fields when transitioning from closed -> open (never wipe user's mode choice mid-session!)
   React.useEffect(() => {
     if (open && !wasOpenRef.current) {
+      const initialMode: 'cute' | '3d' | '2d' =
+        contributions.length === 0
+          ? 'cute'
+          : snapshot3DDataUrl || onRequest3DScene
+            ? '3d'
+            : '2d';
       setSelectedLayout(layoutKey);
-      setViewMode(snapshot3DDataUrl || onRequest3DScene ? '3d' : '2d');
+      setViewMode(initialMode);
       setPage(initialPage);
-      setHeadline(buildWallPhotoStoryPresets(contributions.length, layoutKey)[0]);
+      setHeadline(
+        initialMode === 'cute'
+          ? getCuteAiStoryHeadline(layoutKey)
+          : buildWallPhotoStoryPresets(contributions.length, layoutKey)[0]
+      );
       setStatusMessage(null);
       setLinkCopied(false);
-      if (!snapshot3DDataUrl && onRequest3DScene) {
+      if (initialMode === '3d' && !snapshot3DDataUrl && onRequest3DScene) {
         onRequest3DScene(layoutKey);
       }
     }
@@ -840,6 +1126,7 @@ export function WallPhotoStoryModal({
   const waitingFor3DSnapshot =
     viewMode === '3d' && !hasMatching3DSnapshot && Boolean(onRequest3DScene);
   const effectiveUse3D = viewMode === '3d' && Boolean(snapshot3DDataUrl);
+  const isCuteAiMode = viewMode === 'cute';
 
   const generateCurrentCanvas = React.useCallback(async () => {
     const container = svgStagingRef.current;
@@ -868,6 +1155,7 @@ export function WallPhotoStoryModal({
       mood,
       use3DSnapshot: effectiveUse3D,
       snapshot3DDataUrl,
+      cuteAiMode: isCuteAiMode,
     });
   }, [
     recipientName,
@@ -882,6 +1170,7 @@ export function WallPhotoStoryModal({
     mood,
     effectiveUse3D,
     snapshot3DDataUrl,
+    isCuteAiMode,
   ]);
 
   // Re-render live 9:16 preview whenever options change while modal is open
@@ -1031,14 +1320,32 @@ export function WallPhotoStoryModal({
           </div>
         </div>
 
-        {/* 3D / 2D Wall PNG Switcher + Scene Switcher + Optional Page Selector */}
+        {/* Cute AI / 3D / 2D Story & Reel Card Switcher + Scene Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {snapshot3DDataUrl || onRequest3DScene ? (
-            <div
-              className="inline-flex items-center gap-1 rounded-full border border-[#d2b579]/45 bg-[#0b2522]/90 p-1"
-              role="group"
-              aria-label="Choose 3D or 2D wall preview for Story"
+          <div
+            className="inline-flex items-center gap-1 rounded-full border border-[#d2b579]/45 bg-[#0b2522]/90 p-1"
+            role="group"
+            aria-label="Choose Cute AI, 3D, or 2D style for 9:16 Story and Reel"
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === 'cute'}
+              onClick={() => {
+                setViewMode('cute');
+                if (presets.includes(headline) || !headline.trim()) {
+                  setHeadline(getCuteAiStoryHeadline(selectedLayout));
+                }
+              }}
+              className={[
+                'rounded-full px-2.5 py-1 text-xs font-bold transition-colors',
+                viewMode === 'cute'
+                  ? 'bg-[#ff4364] text-white shadow-xs'
+                  : 'text-[#c2d4cd] hover:text-white',
+              ].join(' ')}
             >
+              Cute AI
+            </button>
+            {snapshot3DDataUrl || onRequest3DScene ? (
               <button
                 type="button"
                 aria-pressed={viewMode === '3d'}
@@ -1047,7 +1354,7 @@ export function WallPhotoStoryModal({
                   onRequest3DScene?.(selectedLayout);
                 }}
                 className={[
-                  'rounded-full px-3 py-1 text-xs font-bold transition-colors',
+                  'rounded-full px-2.5 py-1 text-xs font-bold transition-colors',
                   viewMode === '3d'
                     ? 'bg-[#e4ca90] text-[#081a17] shadow-xs'
                     : 'text-[#c2d4cd] hover:text-white',
@@ -1055,21 +1362,21 @@ export function WallPhotoStoryModal({
               >
                 3D PNG
               </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === '2d'}
-                onClick={() => setViewMode('2d')}
-                className={[
-                  'rounded-full px-3 py-1 text-xs font-bold transition-colors',
-                  viewMode === '2d'
-                    ? 'bg-[#e4ca90] text-[#081a17] shadow-xs'
-                    : 'text-[#c2d4cd] hover:text-white',
-                ].join(' ')}
-              >
-                2D PNG
-              </button>
-            </div>
-          ) : null}
+            ) : null}
+            <button
+              type="button"
+              aria-pressed={viewMode === '2d'}
+              onClick={() => setViewMode('2d')}
+              className={[
+                'rounded-full px-2.5 py-1 text-xs font-bold transition-colors',
+                viewMode === '2d'
+                  ? 'bg-[#e4ca90] text-[#081a17] shadow-xs'
+                  : 'text-[#c2d4cd] hover:text-white',
+              ].join(' ')}
+            >
+              2D PNG
+            </button>
+          </div>
 
           <div
             className="inline-flex items-center gap-1 rounded-full border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] p-1"
@@ -1088,12 +1395,21 @@ export function WallPhotoStoryModal({
                       totalGifts,
                       selectedLayout
                     )[0];
+                    const prevCute = getCuteAiStoryHeadline(selectedLayout);
                     setSelectedLayout(key);
                     if (viewMode === '3d') {
                       onRequest3DScene?.(key);
                     }
-                    if (headline === prevDefault || presets.includes(headline)) {
-                      setHeadline(buildWallPhotoStoryPresets(totalGifts, key)[0]);
+                    if (
+                      headline === prevDefault ||
+                      headline === prevCute ||
+                      presets.includes(headline)
+                    ) {
+                      setHeadline(
+                        viewMode === 'cute'
+                          ? getCuteAiStoryHeadline(key)
+                          : buildWallPhotoStoryPresets(totalGifts, key)[0]
+                      );
                     }
                   }}
                   className={[
