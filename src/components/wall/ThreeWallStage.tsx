@@ -8,7 +8,6 @@ import {
   RefreshIcon,
   SparkIcon,
 } from '@/components/artwork';
-import { useMotionPreference } from '@/components/ui/MotionPreferenceProvider';
 import { isFloorGiftVariant } from '@/config/brand';
 import { getWallAtmosphere } from '@/config/wall-atmospheres';
 import type { LayoutKey, ThemeKey, TopperKey } from '@/types/yearwoven';
@@ -90,6 +89,7 @@ interface EngineState {
   dropStartTime: number;
   simTime: number;
   isMoving: boolean;
+  orbitEnabled: boolean;
   isVisible: boolean;
   isTabVisible: boolean;
   hoveredId: string | null;
@@ -138,16 +138,11 @@ export function ThreeWallStage({
   onSelectGiftRef.current = onSelectGift;
   onWebGLUnavailableRef.current = onWebGLUnavailable;
 
-  const { reducedMotion } = useMotionPreference();
-  const [motionPaused, setMotionPaused] = React.useState(false);
+  const [orbitInteractive, setOrbitInteractive] = React.useState(false);
   const [ready, setReady] = React.useState(false);
   const [webglError, setWebglError] = React.useState(false);
 
-  React.useEffect(() => {
-    setMotionPaused(reducedMotion);
-  }, [reducedMotion]);
-
-  const isMoving = !motionPaused;
+  const isMoving = true;
   const effectiveTopper: TopperKey = topperKey ?? 'star';
 
   // Helper to clear hung ornaments & free per-gift sprite textures
@@ -378,7 +373,7 @@ export function ThreeWallStage({
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.height = '100%';
-    canvas.style.touchAction = 'none';
+    canvas.style.touchAction = 'pan-y';
     canvas.setAttribute('aria-hidden', 'true');
     host.appendChild(canvas);
 
@@ -439,7 +434,8 @@ export function ThreeWallStage({
       targetZoom: 1,
       dropStartTime: performance.now() / 1000,
       simTime: 0,
-      isMoving: !reducedMotion,
+      isMoving: true,
+      orbitEnabled: false,
       isVisible: true,
       isTabVisible: !document.hidden,
       hoveredId: null,
@@ -527,10 +523,12 @@ export function ThreeWallStage({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      try {
-        canvas.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if capture is unsupported
+      if (engine.orbitEnabled) {
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if capture is unsupported
+        }
       }
       engine.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (engine.activePointers.size === 1) {
@@ -548,7 +546,11 @@ export function ThreeWallStage({
           const hovered = pickGiftId(e.clientX, e.clientY);
           if (hovered !== engine.hoveredId) {
             engine.hoveredId = hovered;
-            canvas.style.cursor = hovered ? 'pointer' : 'grab';
+            canvas.style.cursor = hovered
+              ? 'pointer'
+              : engine.orbitEnabled
+                ? 'grab'
+                : 'default';
             engine.needsStaticRender = true;
           }
         }
@@ -558,6 +560,11 @@ export function ThreeWallStage({
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
       engine.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (!engine.orbitEnabled) {
+        movedDist = Math.max(movedDist, Math.hypot(e.clientX - downX, e.clientY - downY));
+        return;
+      }
 
       if (engine.activePointers.size === 1) {
         movedDist = Math.max(movedDist, Math.hypot(e.clientX - downX, e.clientY - downY));
@@ -595,9 +602,13 @@ export function ThreeWallStage({
       const hadPointer = engine.activePointers.delete(e.pointerId);
       engine.pinchDistance = 0;
       if (e.pointerType === 'mouse') {
-        canvas.style.cursor = engine.hoveredId ? 'pointer' : 'grab';
+        canvas.style.cursor = engine.hoveredId
+          ? 'pointer'
+          : engine.orbitEnabled
+            ? 'grab'
+            : 'default';
       }
-      if (hadPointer && e.type === 'pointerup' && movedDist <= 8) {
+      if (hadPointer && e.type === 'pointerup' && movedDist <= 10) {
         const picked = pickGiftId(e.clientX, e.clientY);
         if (picked) {
           onSelectGiftRef.current(picked);
@@ -606,6 +617,9 @@ export function ThreeWallStage({
     };
 
     const onWheel = (e: WheelEvent) => {
+      if (!engine.orbitEnabled) {
+        return;
+      }
       if (!enableWheelZoom && !e.ctrlKey && !e.metaKey) {
         return;
       }
@@ -618,7 +632,7 @@ export function ThreeWallStage({
       engine.needsStaticRender = true;
     };
 
-    canvas.style.cursor = 'grab';
+    canvas.style.cursor = 'default';
     canvas.addEventListener('pointerdown', onPointerDown);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerEnd);
@@ -777,13 +791,25 @@ export function ThreeWallStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync motion preference with engine
+  // Sync View 3D orbit mode with engine (ambient motion stays on forever; page scrolls cleanly when off)
   React.useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    engine.isMoving = isMoving;
+    engine.isMoving = true;
+    engine.orbitEnabled = orbitInteractive;
+    const canvasEl = engine.renderer.domElement;
+    canvasEl.style.touchAction = orbitInteractive ? 'none' : 'pan-y';
+    canvasEl.style.cursor = orbitInteractive ? 'grab' : 'default';
+    if (!orbitInteractive) {
+      const fit = SCENE_CAMERA_FITS[engine.activeLayout];
+      engine.targetYaw = 0;
+      engine.targetPitch = fit.defaultPitch;
+      engine.targetZoom = 1;
+      engine.activePointers.clear();
+      engine.pinchDistance = 0;
+    }
     engine.needsStaticRender = true;
-  }, [isMoving]);
+  }, [orbitInteractive]);
 
   // Sync dynamic 3D atmosphere, sky, aurora, wallpaper, and Tree foliage mood
   React.useEffect(() => {
@@ -892,12 +918,9 @@ export function ThreeWallStage({
   const handleReplay = React.useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    if (motionPaused) {
-      setMotionPaused(false);
-    }
     engine.dropStartTime = performance.now() / 1000;
     engine.needsStaticRender = true;
-  }, [motionPaused]);
+  }, []);
 
   const prevReplayKeyRef = React.useRef(replayKey);
   React.useEffect(() => {
@@ -947,12 +970,14 @@ export function ThreeWallStage({
         </div>
       ) : null}
 
-      {/* Top compact subtle controls (shown on framed preview; minimal corner toggle on seamless wall) */}
+      {/* Compact View 3D toggle (keeps motion on forever & lets users scroll freely until tapped) */}
       {!hideTopControls ? (
         <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-20 flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/40 px-2.5 py-1 text-[0.65rem] font-medium text-[#e4f0ec] backdrop-blur-md">
             <SparkIcon size={10} className="text-[#e4ca90] shrink-0" />
-            <span className="truncate">{hintText}</span>
+            <span className="truncate">
+              {orbitInteractive ? 'Drag to rotate · Pinch to zoom' : hintText}
+            </span>
           </span>
 
           <div className="pointer-events-auto flex items-center gap-1">
@@ -969,23 +994,46 @@ export function ThreeWallStage({
             ) : null}
             <button
               type="button"
-              onClick={() => setMotionPaused((prev) => !prev)}
-              className="rounded-full border border-white/15 bg-black/45 px-2.5 py-1 text-[0.65rem] font-semibold text-[#e4f0ec] backdrop-blur-md transition-colors hover:border-[#d2b579]/70 hover:text-[#e4ca90] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]"
+              aria-pressed={orbitInteractive}
+              onClick={() => setOrbitInteractive((prev) => !prev)}
+              className={[
+                'rounded-full border px-2.5 py-1 text-[0.65rem] font-semibold backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d2b579]',
+                orbitInteractive
+                  ? 'border-[#e4ca90] bg-[#e4ca90] text-[#081a17]'
+                  : 'border-white/15 bg-black/45 text-[#e4f0ec] hover:border-[#d2b579]/70 hover:text-[#e4ca90]',
+              ].join(' ')}
             >
-              {motionPaused ? 'Play' : 'Pause'}
+              {orbitInteractive ? 'Done' : 'View 3D'}
             </button>
           </div>
         </div>
       ) : (
-        <div className="pointer-events-none absolute right-2.5 bottom-2 z-20 flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setMotionPaused((prev) => !prev)}
-            className="pointer-events-auto rounded-full border border-white/15 bg-black/35 px-2.5 py-0.5 text-[0.64rem] font-semibold text-[#d7e5e0] backdrop-blur-md transition-colors hover:border-[#e4ca90]/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
-          >
-            {motionPaused ? 'Play motion' : 'Pause motion'}
-          </button>
-        </div>
+        <>
+          {orbitInteractive ? (
+            <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#e4ca90]/45 bg-black/55 px-2.5 py-0.5 text-[0.62rem] font-medium text-[#f3dfb1] backdrop-blur-md">
+                <SparkIcon size={10} className="text-[#e4ca90]" />
+                <span>Drag to spin · Pinch to zoom</span>
+              </span>
+            </div>
+          ) : null}
+          <div className="pointer-events-none absolute right-2.5 bottom-2 z-20 flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={orbitInteractive}
+              onClick={() => setOrbitInteractive((prev) => !prev)}
+              className={[
+                'pointer-events-auto inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[0.64rem] font-semibold backdrop-blur-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]',
+                orbitInteractive
+                  ? 'border-[#e4ca90] bg-[#e4ca90] text-[#081a17] shadow-sm'
+                  : 'border-white/20 bg-black/40 text-[#e8f2ee] hover:border-[#e4ca90]/70 hover:text-white',
+              ].join(' ')}
+            >
+              <SparkIcon size={10} className={orbitInteractive ? 'text-[#081a17]' : 'text-[#e4ca90]'} />
+              <span>{orbitInteractive ? 'Done' : 'View 3D'}</span>
+            </button>
+          </div>
+        </>
       )}
 
       {/* Mid-height circular frosted page chevrons flanking the 3D scene */}

@@ -394,27 +394,52 @@ export function WallExperience({
   const router = useRouter();
   const [shareOpen, setShareOpen] = React.useState(false);
   const [wallPhotoStoryOpen, setWallPhotoStoryOpen] = React.useState(false);
-  const [captured3DSnapshot, setCaptured3DSnapshot] = React.useState<string | null>(null);
+  const [captured3DSnapshot, setCaptured3DSnapshot] = React.useState<{
+    dataUrl: string;
+    layout: LayoutKey;
+  } | null>(null);
+
+  const handleRequest3DSceneForStory = React.useCallback(
+    (targetLayout: LayoutKey) => {
+      if (!webglFailed && stageDimension !== '3d') {
+        setStageDimension('3d');
+      }
+      if (sceneLayout !== targetLayout) {
+        setSceneLayout(targetLayout);
+      }
+    },
+    [webglFailed, stageDimension, setStageDimension, sceneLayout]
+  );
 
   React.useEffect(() => {
     if (!shareOpen && !wallPhotoStoryOpen) return;
-    if (typeof document === 'undefined') return;
-    try {
-      const threeCanvas = document.querySelector(
-        'canvas[data-three-stage-canvas="true"]'
-      ) as HTMLCanvasElement | null;
-      if (threeCanvas && threeCanvas.width > 0 && threeCanvas.height > 0) {
-        const dataUrl = threeCanvas.toDataURL('image/png');
-        if (dataUrl && dataUrl.startsWith('data:image/png')) {
-          setCaptured3DSnapshot(dataUrl);
-          return;
+    if (typeof document === 'undefined' || stageDimension !== '3d') return;
+
+    const tryCapture = () => {
+      try {
+        const threeCanvas = document.querySelector(
+          'canvas[data-three-stage-canvas="true"]'
+        ) as HTMLCanvasElement | null;
+        if (threeCanvas && threeCanvas.width > 0 && threeCanvas.height > 0) {
+          const dataUrl = threeCanvas.toDataURL('image/png');
+          if (dataUrl && dataUrl.startsWith('data:image/png') && dataUrl.length > 1000) {
+            setCaptured3DSnapshot({ dataUrl, layout: sceneLayout });
+          }
         }
+      } catch {
+        // Keep previous snapshot or fall back to 2D if WebGL readback fails
       }
-    } catch {
-      // Fallback to 2D Story Card if WebGL canvas readback is unavailable
-    }
-    setCaptured3DSnapshot(null);
-  }, [shareOpen, wallPhotoStoryOpen]);
+    };
+
+    // Capture immediately if canvas is already rendered, then re-capture after scene/layout frames settle
+    tryCapture();
+    const t1 = window.setTimeout(tryCapture, 180);
+    const t2 = window.setTimeout(tryCapture, 520);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [shareOpen, wallPhotoStoryOpen, stageDimension, sceneLayout, activeMood, stagePage]);
   const [ownerToolsOpen, setOwnerToolsOpen] = React.useState(false);
   const [samplePosterOpen, setSamplePosterOpen] = React.useState(false);
   const [ownerPrivacyBusy, setOwnerPrivacyBusy] =
@@ -1823,8 +1848,10 @@ export function WallExperience({
         contributions={contributions}
         initialPage={safePage}
         isSample={isSample}
-        snapshot3DDataUrl={captured3DSnapshot}
+        snapshot3DDataUrl={captured3DSnapshot?.dataUrl ?? null}
+        snapshot3DLayout={captured3DSnapshot?.layout}
         mood={activeMood}
+        onRequest3DScene={webglFailed ? undefined : handleRequest3DSceneForStory}
       />
 
       {!isSample ? (
@@ -1833,7 +1860,7 @@ export function WallExperience({
           onClose={() => setShareOpen(false)}
           wall={wall}
           giftCount={contributions.length}
-          snapshot3DDataUrl={captured3DSnapshot}
+          snapshot3DDataUrl={captured3DSnapshot?.dataUrl ?? null}
           onOpenWallPhotoStory={() => {
             setShareOpen(false);
             setWallPhotoStoryOpen(true);

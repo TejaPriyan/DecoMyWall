@@ -53,8 +53,12 @@ export interface WallPhotoStoryModalProps {
   isSample?: boolean;
   /** Optional live 3D WebGL PNG data URL captured from ThreeWallStage */
   snapshot3DDataUrl?: string | null;
+  /** The layout currently represented by snapshot3DDataUrl */
+  snapshot3DLayout?: LayoutKey;
   /** Active winter sky mood so the 9:16 Story Card matches the user's chosen sky */
   mood?: ThemeKey;
+  /** Callback to switch the live 3D stage to the requested layout and capture a fresh 3D PNG */
+  onRequest3DScene?: (layout: LayoutKey) => void;
 }
 
 const SCENE_OPTIONS: ReadonlyArray<{
@@ -169,7 +173,9 @@ function wrapLines(
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
@@ -225,7 +231,7 @@ const STORY_MOOD_PALETTES: Record<
   string,
   { top: string; mid: string; bot: string; glow1: string; glow2: string; accent: string }
 > = {
-  moonlit: {
+  'midnight-lantern': {
     top: '#081428',
     mid: '#122b4f',
     bot: '#09182e',
@@ -233,7 +239,7 @@ const STORY_MOOD_PALETTES: Record<
     glow2: 'rgba(255, 214, 128, 0.24)',
     accent: '#f3dfb1',
   },
-  aurora: {
+  'botanical-pine': {
     top: '#061c22',
     mid: '#0d3b3c',
     bot: '#071d22',
@@ -241,7 +247,7 @@ const STORY_MOOD_PALETTES: Record<
     glow2: 'rgba(210, 181, 121, 0.24)',
     accent: '#a7f5dc',
   },
-  blush: {
+  'coral-dusk': {
     top: '#1b112e',
     mid: '#422048',
     bot: '#201028',
@@ -249,7 +255,7 @@ const STORY_MOOD_PALETTES: Record<
     glow2: 'rgba(255, 218, 152, 0.24)',
     accent: '#ffd0e5',
   },
-  twilight: {
+  'lavender-twilight': {
     top: '#100d2b',
     mid: '#281d59',
     bot: '#120e30',
@@ -257,7 +263,7 @@ const STORY_MOOD_PALETTES: Record<
     glow2: 'rgba(255, 214, 138, 0.22)',
     accent: '#e2d2ff',
   },
-  fireside: {
+  'warm-paper': {
     top: '#1c1010',
     mid: '#3e211c',
     bot: '#1a0e10',
@@ -295,7 +301,9 @@ async function renderWallPhotoStoryCanvas(params: {
   }
 
   // 1. Mood-matched starry winter celebration sky + moonlight + snow specks
-  const pal = STORY_MOOD_PALETTES[params.mood ?? 'moonlit'] ?? STORY_MOOD_PALETTES.moonlit;
+  const pal =
+    STORY_MOOD_PALETTES[params.mood ?? 'midnight-lantern'] ??
+    STORY_MOOD_PALETTES['midnight-lantern'];
   const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
   skyGrad.addColorStop(0, pal.top);
   skyGrad.addColorStop(0.48, pal.mid);
@@ -733,12 +741,12 @@ export function WallPhotoStoryModal({
   initialPage = 0,
   isSample = false,
   snapshot3DDataUrl = null,
+  snapshot3DLayout,
   mood,
+  onRequest3DScene,
 }: WallPhotoStoryModalProps) {
   const [selectedLayout, setSelectedLayout] = React.useState<LayoutKey>(layoutKey);
-  const [viewMode, setViewMode] = React.useState<'3d' | '2d'>(
-    snapshot3DDataUrl ? '3d' : '2d'
-  );
+  const [viewMode, setViewMode] = React.useState<'3d' | '2d'>('3d');
   const [page, setPage] = React.useState(initialPage);
   const [hideFriendNames, setHideFriendNames] = React.useState(false);
   const [headline, setHeadline] = React.useState(() =>
@@ -754,6 +762,7 @@ export function WallPhotoStoryModal({
   const [clientOrigin, setClientOrigin] = React.useState('');
 
   const svgStagingRef = React.useRef<HTMLDivElement | null>(null);
+  const wasOpenRef = React.useRef(false);
 
   React.useEffect(() => {
     if (typeof window !== 'undefined' && window.location?.origin) {
@@ -761,15 +770,21 @@ export function WallPhotoStoryModal({
     }
   }, []);
 
+  // Only reset modal fields when transitioning from closed -> open (never wipe user's 3D/2D choice mid-session!)
   React.useEffect(() => {
-    if (!open) return;
-    setSelectedLayout(layoutKey);
-    setViewMode(snapshot3DDataUrl ? '3d' : '2d');
-    setPage(initialPage);
-    setHeadline(buildWallPhotoStoryPresets(contributions.length, layoutKey)[0]);
-    setStatusMessage(null);
-    setLinkCopied(false);
-  }, [open, layoutKey, initialPage, contributions.length, snapshot3DDataUrl]);
+    if (open && !wasOpenRef.current) {
+      setSelectedLayout(layoutKey);
+      setViewMode(snapshot3DDataUrl || onRequest3DScene ? '3d' : '2d');
+      setPage(initialPage);
+      setHeadline(buildWallPhotoStoryPresets(contributions.length, layoutKey)[0]);
+      setStatusMessage(null);
+      setLinkCopied(false);
+      if (!snapshot3DDataUrl && onRequest3DScene) {
+        onRequest3DScene(layoutKey);
+      }
+    }
+    wasOpenRef.current = open;
+  }, [open, layoutKey, initialPage, contributions.length, snapshot3DDataUrl, onRequest3DScene]);
 
   const { hangingGifts, floorGifts } = React.useMemo(() => {
     const hang: PublicContributionDTO[] = [];
@@ -819,8 +834,12 @@ export function WallPhotoStoryModal({
     [shareUrl]
   );
 
-  const canUse3DSnapshot = Boolean(snapshot3DDataUrl) && selectedLayout === layoutKey;
-  const effectiveUse3D = viewMode === '3d' && canUse3DSnapshot;
+  const effectiveSnapshotLayout = snapshot3DLayout ?? layoutKey;
+  const hasMatching3DSnapshot =
+    Boolean(snapshot3DDataUrl) && effectiveSnapshotLayout === selectedLayout;
+  const waitingFor3DSnapshot =
+    viewMode === '3d' && !hasMatching3DSnapshot && Boolean(onRequest3DScene);
+  const effectiveUse3D = viewMode === '3d' && Boolean(snapshot3DDataUrl);
 
   const generateCurrentCanvas = React.useCallback(async () => {
     const container = svgStagingRef.current;
@@ -868,6 +887,10 @@ export function WallPhotoStoryModal({
   // Re-render live 9:16 preview whenever options change while modal is open
   React.useEffect(() => {
     if (!open) return;
+    if (waitingFor3DSnapshot) {
+      setRendering(true);
+      return;
+    }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setRendering(true);
@@ -881,13 +904,13 @@ export function WallPhotoStoryModal({
         .finally(() => {
           if (!cancelled) setRendering(false);
         });
-    }, 140);
+    }, 100);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [open, generateCurrentCanvas]);
+  }, [open, waitingFor3DSnapshot, generateCurrentCanvas]);
 
   const fileSlug = buildSafeFileSlug(recipientName, 'my-wall');
   const filename = `deco-my-wall-${fileSlug}-${totalGifts}-gifts-story.png`;
@@ -1010,7 +1033,7 @@ export function WallPhotoStoryModal({
 
         {/* 3D / 2D Wall PNG Switcher + Scene Switcher + Optional Page Selector */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {snapshot3DDataUrl ? (
+          {snapshot3DDataUrl || onRequest3DScene ? (
             <div
               className="inline-flex items-center gap-1 rounded-full border border-[#d2b579]/45 bg-[#0b2522]/90 p-1"
               role="group"
@@ -1018,14 +1041,14 @@ export function WallPhotoStoryModal({
             >
               <button
                 type="button"
-                aria-pressed={effectiveUse3D}
+                aria-pressed={viewMode === '3d'}
                 onClick={() => {
-                  setSelectedLayout(layoutKey);
                   setViewMode('3d');
+                  onRequest3DScene?.(selectedLayout);
                 }}
                 className={[
                   'rounded-full px-3 py-1 text-xs font-bold transition-colors',
-                  effectiveUse3D
+                  viewMode === '3d'
                     ? 'bg-[#e4ca90] text-[#081a17] shadow-xs'
                     : 'text-[#c2d4cd] hover:text-white',
                 ].join(' ')}
@@ -1034,11 +1057,11 @@ export function WallPhotoStoryModal({
               </button>
               <button
                 type="button"
-                aria-pressed={!effectiveUse3D}
+                aria-pressed={viewMode === '2d'}
                 onClick={() => setViewMode('2d')}
                 className={[
                   'rounded-full px-3 py-1 text-xs font-bold transition-colors',
-                  !effectiveUse3D
+                  viewMode === '2d'
                     ? 'bg-[#e4ca90] text-[#081a17] shadow-xs'
                     : 'text-[#c2d4cd] hover:text-white',
                 ].join(' ')}
@@ -1066,6 +1089,9 @@ export function WallPhotoStoryModal({
                       selectedLayout
                     )[0];
                     setSelectedLayout(key);
+                    if (viewMode === '3d') {
+                      onRequest3DScene?.(key);
+                    }
                     if (headline === prevDefault || presets.includes(headline)) {
                       setHeadline(buildWallPhotoStoryPresets(totalGifts, key)[0]);
                     }
