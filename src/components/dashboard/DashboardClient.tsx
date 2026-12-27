@@ -444,7 +444,7 @@ export function DashboardClient() {
             }
             eyebrow="Owner sign-in"
             title={`Sign in to see your ${MEMORY_YEAR} walls`}
-            description="Sign in with Google to unwrap secret notes and manage your walls from any device, or use Email or a temporary Guest session."
+            description="Sign in with Google to unwrap secret notes from any device."
             action={
               <div className="flex flex-col items-center justify-center gap-2.5 w-full max-w-xs mx-auto">
                 <Button

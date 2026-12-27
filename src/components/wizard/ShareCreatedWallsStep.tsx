@@ -171,8 +171,8 @@ export function ShareCreatedWallsStep({
           </h1>
           <p className="text-xs leading-relaxed text-[#c2d4cd] max-w-xs mx-auto">
             {isMulti
-              ? "Each friend gets their own separate link and QR code. Gifts sent to one wall stay strictly on that wall."
-              : "Send your link to friends so they can hang free shining gifts and secret 2027 wishes — no account needed!"}
+              ? "Each friend gets their own private link."
+              : "Send your link so friends can hang gifts — no account needed."}
           </p>
         </div>
       </div>
@@ -289,81 +289,87 @@ export function ShareCreatedWallsStep({
                 ) : null}
               </div>
 
-              {/* Chat/link preview + PNG download */}
-              <SharePreviewBanner
-                recipientName={wall.recipient_display_name}
-                slug={wall.random_slug}
-                layoutKey={wall.layout_key}
-                topperKey={wall.topper_key}
-                tone="dark"
-              />
-
-              {/* 9:16 Instagram Story card + 1-tap Share / Link Sticker guide */}
-              <InstagramStorySharePanel
-                recipientName={wall.recipient_display_name}
-                slug={wall.random_slug}
-                layoutKey={wall.layout_key}
-                tone="dark"
-              />
-
-              {/* Ready-to-send invite copy */}
-              <div className="rounded-2xl border border-white/12 bg-[#081a17]/65 p-3.5 space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#c2d4cd]">
-                  Ready-to-paste invite for friends
-                </p>
-                <p className="text-xs leading-relaxed text-[#f5f8f4] whitespace-pre-wrap">
-                  {inviteText}
-                </p>
-                <CopyButton
-                  text={inviteText}
-                  label="Copy invite message"
-                  copiedLabel="Copied!"
-                  variant="glass"
-                  size="sm"
-                />
-              </div>
-
-              {/* Expandable QR Code (PNG/SVG) + Wall Settings */}
-              <div className="pt-1 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleQr(wall.id)}
-                    aria-expanded={qrOpen}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e4ca90] hover:underline"
-                  >
-                    <QrIcon size={14} />
-                    <span>{qrOpen ? "Hide QR code" : "Download QR (PNG/SVG)"}</span>
-                    <ChevronDownIcon
-                      size={13}
-                      className={
-                        qrOpen
-                          ? "rotate-180 transition-transform"
-                          : "transition-transform"
-                      }
-                    />
-                  </button>
-
-                  <Link
-                    href={`/w/${wall.random_slug}/manage`}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#c2d4cd] hover:text-[#f5f8f4]"
-                  >
-                    <SlidersIcon size={13} />
-                    <span>Settings</span>
-                  </Link>
-                </div>
-
-                {qrOpen ? (
-                  <QRCodeCard
-                    url={shareUrl}
-                    title={`Scan for ${wall.recipient_display_name}'s wall`}
-                    subtitle={`${BRAND_NAME} ${MEMORY_YEAR} keepsake`}
-                    filename={`yearwoven-${wall.recipient_display_name}`}
-                    size={164}
-                    compact
+              {/* Collapsible Story cards, link preview, invite text & QR */}
+              <details className="group rounded-2xl border border-white/12 bg-[#081a17]/60 overflow-hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold yw-font-display text-[#e4ca90] select-none [&::-webkit-details-marker]:hidden">
+                  <span>More share options (Story card, preview &amp; QR)</span>
+                  <ChevronDownIcon
+                    size={14}
+                    className="shrink-0 transition-transform group-open:rotate-180"
                   />
-                ) : null}
-              </div>
+                </summary>
+
+                <div className="border-t border-white/10 p-3.5 space-y-4">
+                  <SharePreviewBanner
+                    recipientName={wall.recipient_display_name}
+                    slug={wall.random_slug}
+                    layoutKey={wall.layout_key}
+                    topperKey={wall.topper_key}
+                    tone="dark"
+                  />
+
+                  <InstagramStorySharePanel
+                    recipientName={wall.recipient_display_name}
+                    slug={wall.random_slug}
+                    layoutKey={wall.layout_key}
+                    tone="dark"
+                  />
+
+                  <div className="rounded-2xl border border-white/12 bg-[#081a17]/65 p-3 space-y-2">
+                    <p className="text-xs leading-relaxed text-[#f5f8f4] whitespace-pre-wrap">
+                      {inviteText}
+                    </p>
+                    <CopyButton
+                      text={inviteText}
+                      label="Copy invite message"
+                      copiedLabel="Copied!"
+                      variant="glass"
+                      size="sm"
+                    />
+                  </div>
+
+                  <div className="pt-1 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleQr(wall.id)}
+                        aria-expanded={qrOpen}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#e4ca90] hover:underline"
+                      >
+                        <QrIcon size={14} />
+                        <span>{qrOpen ? "Hide QR code" : "Show QR code"}</span>
+                        <ChevronDownIcon
+                          size={13}
+                          className={
+                            qrOpen
+                              ? "rotate-180 transition-transform"
+                              : "transition-transform"
+                          }
+                        />
+                      </button>
+
+                      <Link
+                        href={`/w/${wall.random_slug}/manage`}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#c2d4cd] hover:text-[#f5f8f4]"
+                      >
+                        <SlidersIcon size={13} />
+                        <span>Settings</span>
+                      </Link>
+                    </div>
+
+                    {qrOpen ? (
+                      <QRCodeCard
+                        url={shareUrl}
+                        title={`Scan for ${wall.recipient_display_name}'s wall`}
+                        subtitle={`${BRAND_NAME} ${MEMORY_YEAR} keepsake`}
+                        filename={`yearwoven-${wall.recipient_display_name}`}
+                        size={164}
+                        compact
+                      />
+                    ) : null}
+                  </div>
+                </div>
+              </details>
             </div>
           );
         })}

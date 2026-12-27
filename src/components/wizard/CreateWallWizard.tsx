@@ -18,7 +18,6 @@ import {
   GoogleGlyphIcon,
   LockIcon,
   SCENE_GIFT_SLOTS,
-  ShieldIcon,
   SparkIcon,
   UnlockIcon,
   UserIcon,
@@ -31,7 +30,6 @@ import {
   Input,
   Textarea,
   Toggle,
-  buttonClasses,
 } from "@/components/ui";
 import {
   BRAND_MOTTO,
@@ -887,48 +885,6 @@ export function CreateWallWizard() {
               </div>
             ) : null}
 
-            {authStatus === "signed_out" && step < 3 ? (
-              <div className="flex items-center justify-between gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-[11px] text-[#c2d4cd]">
-                <span>Previewing freely — sign in or continue as guest on Step 4 to save.</span>
-                <Link
-                  href={
-                    draft.mode === "gift-set"
-                      ? "/auth?next=%2Fcreate%3Fmode%3Dgift-set"
-                      : "/auth?next=/create"
-                  }
-                  className="shrink-0 font-semibold text-[#e4ca90] underline hover:text-white"
-                >
-                  Sign in
-                </Link>
-              </div>
-            ) : null}
-
-            {authStatus === "signed_out" && step === 3 ? (
-              <Alert
-                variant="info"
-                title="Sign in with Google to keep your wall safe"
-                action={
-                  <Link
-                    href={
-                      draft.mode === "gift-set"
-                        ? "/auth?next=%2Fcreate%3Fmode%3Dgift-set"
-                        : "/auth?next=/create"
-                    }
-                    className={buttonClasses({ variant: "glass", size: "sm" })}
-                  >
-                    <span>Email &amp; Password</span>
-                    <ArrowRightIcon size={13} />
-                  </Link>
-                }
-              >
-                <span className="text-xs">
-                  Sign in with Google below so you can unwrap secret notes from
-                  any phone or browser. Your draft stays safely saved here while
-                  you sign in.
-                </span>
-              </Alert>
-            ) : null}
-
             {stepError ? (
               <Alert variant="error" title="Quick fix needed">
                 {stepError}
@@ -1162,9 +1118,6 @@ export function CreateWallWizard() {
                   <h1 className="yw-font-display text-[1.6rem] font-bold text-[#f5f8f4] leading-tight">
                     Pick your scene &amp; background
                   </h1>
-                  <p className="text-xs text-[#d0dfdb]">
-                    Choose a Wall, Tree, or House and pick your winter sky &amp; tree mood.
-                  </p>
                 </div>
 
                 <div
@@ -1248,10 +1201,6 @@ export function CreateWallWizard() {
                       );
                     })}
                   </div>
-
-                  <p className="text-center text-[11px] leading-snug text-[#c8d8d4]">
-                    {getWallAtmosphere(draft.themeKey).description}
-                  </p>
                 </div>
 
                 {/* Optional per-friend scene toggle for 3-wall gift sets */}
@@ -1424,9 +1373,6 @@ export function CreateWallWizard() {
                   <h1 className="yw-font-display text-[1.6rem] font-bold text-[#f5f8f4] leading-tight">
                     Privacy &amp; secret notes
                   </h1>
-                  <p className="text-xs text-[#c2d4cd]">
-                    You can change your background or privacy any time from your wall.
-                  </p>
                 </div>
 
                 {/* Horizontal strip of 5 sky & tree moods */}
@@ -1503,8 +1449,7 @@ export function CreateWallWizard() {
                           </Badge>
                         </div>
                         <p className="text-xs leading-relaxed text-[#c2d4cd]">
-                          Friends see your shining gifts, only you read the
-                          messages!
+                          Only you can read the messages.
                         </p>
                       </div>
                     </div>
@@ -1532,29 +1477,15 @@ export function CreateWallWizard() {
                       </span>
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <span className="yw-font-display text-sm font-semibold text-[#f5f8f4] block">
-                          Open wall (everyone with the link can read)
+                          Open wall
                         </span>
                         <p className="text-xs leading-relaxed text-[#c2d4cd]">
-                          Great for a shared group keepsake where friends read
-                          notes together.
+                          Everyone with the link can read notes.
                         </p>
                       </div>
                     </div>
                   </button>
                 </div>
-
-                {/* Honest unlisted link assurance */}
-                <p className="flex items-start gap-2 rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#c2d4cd]">
-                  <ShieldIcon
-                    size={14}
-                    className="mt-0.5 shrink-0 text-[#e4ca90]"
-                  />
-                  <span>
-                    Every wall gets an unlisted link excluded from search
-                    engines. Open &ldquo;Optional PIN, reveal date &amp;
-                    approval&rdquo; below for extra locks.
-                  </span>
-                </p>
 
                 {/* Collapsible optional PIN / reveal date / approval drawer */}
                 <div className="rounded-[22px] border border-white/14 bg-white/[0.04] overflow-hidden">

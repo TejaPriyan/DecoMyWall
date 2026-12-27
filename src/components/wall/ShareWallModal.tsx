@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import {
+  ChevronDownIcon,
   ExternalLinkIcon,
   FireworkIcon,
   ShareIcon,
@@ -108,8 +109,8 @@ export function ShareWallModal({
       title={`Share ${wall.recipient_display_name}'s Wall`}
       description={
         wall.visibility_mode === 'gifts_only'
-          ? 'Share the wall so friends can see the gifts and add one of their own — only you can unwrap the secret notes inside.'
-          : 'Share the wall so friends can see the scene, read published notes, and add one of their own.'
+          ? 'Friends hang gifts with no sign-up — secret notes stay private for you.'
+          : 'Friends can view the wall and add their own gift with no sign-up.'
       }
       size="md"
       footer={
@@ -120,8 +121,8 @@ export function ShareWallModal({
     >
       <div className="space-y-4">
         {wall.has_pin ? (
-          <Alert variant="info" title="PIN protection is enabled">
-            Share the wall PIN separately so friends can unlock the wall.
+          <Alert variant="info" title="PIN lock is ON">
+            Share the PIN separately so friends can unlock the wall.
           </Alert>
         ) : null}
 
@@ -131,10 +132,8 @@ export function ShareWallModal({
           </Alert>
         ) : null}
 
+        {/* Primary Wall Link + Copy / Share */}
         <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
-            Wall link to share
-          </p>
           <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
             {wallUrl}
           </p>
@@ -155,146 +154,130 @@ export function ShareWallModal({
                 Share wall
               </Button>
             ) : null}
-            <a
-              href={`/w/${wall.random_slug}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--yw-accent)] hover:underline px-2 py-1"
-            >
-              <span>Open</span>
-              <ExternalLinkIcon size={12} />
-            </a>
+            <CopyButton text={contributorMessage} label="Copy invite" />
           </div>
         </div>
 
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
-            Direct gift-form link (optional)
-          </p>
-          <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
-            {contributeUrl}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <CopyButton text={contributeUrl} label="Copy gift-form link" />
-            <a
-              href={`/w/${wall.random_slug}/contribute`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--yw-accent)] hover:underline px-2 py-1"
-            >
-              <span>Preview form</span>
-              <ExternalLinkIcon size={12} />
-            </a>
+        {/* Clean 2-Card Story & 2027 Shortcuts */}
+        {onOpenNewYear2027 || onOpenWallPhotoStory ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {onOpenNewYear2027 ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                fullWidth
+                leftIcon={<FireworkIcon size={15} />}
+                onClick={onOpenNewYear2027}
+              >
+                2027 New Year Card
+              </Button>
+            ) : null}
+
+            {onOpenWallPhotoStory ? (
+              <Button
+                type="button"
+                variant="gold"
+                size="sm"
+                fullWidth
+                leftIcon={<StoryCardIcon size={14} />}
+                onClick={onOpenWallPhotoStory}
+              >
+                {giftCount > 0
+                  ? `Insta Story (${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'})`
+                  : 'Insta Story Card'}
+              </Button>
+            ) : null}
           </div>
-        </div>
-
-        <SharePreviewBanner
-          recipientName={wall.recipient_display_name}
-          slug={wall.random_slug}
-          layoutKey={wall.layout_key}
-          topperKey={wall.topper_key}
-          tone="paper"
-        />
-
-        {onOpenNewYear2027 ? (
-          <Button
-            type="button"
-            variant="primary"
-            size="sm"
-            fullWidth
-            leftIcon={<FireworkIcon size={15} />}
-            onClick={onOpenNewYear2027}
-          >
-            New Year 2027 Countdown &amp; Cute Card
-          </Button>
         ) : null}
 
-        {onOpenWallPhotoStory ? (
-          <div className="rounded-2xl border border-[#d2b579]/55 bg-[#0b2522] p-3.5 text-[#f5f8f4] space-y-2.5">
-            <div className="flex items-center gap-3">
-              {snapshot3DDataUrl ? (
-                <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-xl border border-[#e4ca90]/60 bg-[#081a17] shadow-md">
-                  <img
-                    src={snapshot3DDataUrl}
-                    alt={`3D preview of ${wall.recipient_display_name}'s wall`}
-                    className="h-full w-full object-cover"
-                  />
-                  <span className="absolute bottom-1 right-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[8px] font-bold text-[#ffe599]">
-                    3D
-                  </span>
-                </div>
-              ) : null}
-              <div className="space-y-0.5 min-w-0">
-                <p className="inline-flex items-center gap-1.5 text-xs font-semibold yw-font-display text-[#f3dfb1]">
-                  <StoryCardIcon size={15} className="text-[#e4ca90] shrink-0" />
-                  <span>
-                    {giftCount > 0
-                      ? `Cute AI, 3D & 2D Story / Reel Card (${giftCount} ${giftCount === 1 ? 'gift' : 'gifts'})`
-                      : 'Cute AI, 3D & 2D Story / Reel Card (9:16)'}
-                  </span>
-                </p>
-                <p className="text-[11px] leading-relaxed text-[#c2d4cd]">
-                  Pick our cute AI artwork, your real 3D wall PNG, or 2D art in 9:16 Story &amp; Reel size — secret notes stay hidden.
-                </p>
+        {snapshot3DDataUrl && onOpenWallPhotoStory ? (
+          <button
+            type="button"
+            onClick={onOpenWallPhotoStory}
+            className="w-full flex items-center gap-3 rounded-2xl border border-[#d2b579]/45 bg-[#0b2522] p-2.5 text-left text-[#f5f8f4] hover:brightness-110 transition-all"
+          >
+            <img
+              src={snapshot3DDataUrl}
+              alt={`3D preview of ${wall.recipient_display_name}'s wall`}
+              className="h-14 w-10 shrink-0 rounded-lg border border-[#e4ca90]/55 object-cover"
+            />
+            <span className="text-xs font-semibold yw-font-display text-[#f3dfb1]">
+              Share your 3D wall photo on Instagram Story
+            </span>
+          </button>
+        ) : null}
+
+        {/* Collapsible secondary share tools (keeps modal crisp & uncluttered) */}
+        <details className="group rounded-2xl border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)]/50 overflow-hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold yw-font-display text-[var(--yw-ink)] select-none [&::-webkit-details-marker]:hidden">
+            <span>More options (QR code, preview &amp; direct links)</span>
+            <ChevronDownIcon
+              size={14}
+              className="shrink-0 text-[var(--yw-ink-muted)] transition-transform group-open:rotate-180"
+            />
+          </summary>
+
+          <div className="border-t border-[var(--yw-border)] p-3.5 space-y-4">
+            <SharePreviewBanner
+              recipientName={wall.recipient_display_name}
+              slug={wall.random_slug}
+              layoutKey={wall.layout_key}
+              topperKey={wall.topper_key}
+              tone="paper"
+            />
+
+            <InstagramStorySharePanel
+              recipientName={wall.recipient_display_name}
+              slug={wall.random_slug}
+              layoutKey={wall.layout_key}
+              tone="paper"
+            />
+
+            <QRCodeCard
+              url={wallUrl}
+              title="Scan to view this wall"
+              subtitle={`View ${wall.recipient_display_name}'s ${scene}`}
+              filename={`yearwoven-${wall.recipient_display_name}-qr`}
+              size={156}
+              showUrl={false}
+              compact
+            />
+
+            <div className="space-y-2 border-t border-[var(--yw-border)] pt-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--yw-ink-muted)]">
+                Direct gift-form link (optional)
+              </p>
+              <p className="rounded-[12px] border border-[var(--yw-border)] bg-[var(--yw-surface)] px-3 py-2 text-xs yw-font-mono break-all text-[var(--yw-ink)]">
+                {contributeUrl}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyButton text={contributeUrl} label="Copy gift-form link" />
+                <a
+                  href={`/w/${wall.random_slug}/contribute`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--yw-accent)] hover:underline px-2 py-1"
+                >
+                  <span>Preview form</span>
+                  <ExternalLinkIcon size={12} />
+                </a>
               </div>
             </div>
-            <Button
-              type="button"
-              variant="gold"
-              size="sm"
-              fullWidth
-              leftIcon={<StoryCardIcon size={14} />}
-              onClick={onOpenWallPhotoStory}
-            >
-              {giftCount > 0
-                ? `Create Cute AI / 3D / 2D Story Card`
-                : 'Create Cute AI / 3D / 2D Story Card'}
-            </Button>
-          </div>
-        ) : null}
 
-        <InstagramStorySharePanel
-          recipientName={wall.recipient_display_name}
-          slug={wall.random_slug}
-          layoutKey={wall.layout_key}
-          tone="paper"
-        />
-
-        <QRCodeCard
-          url={wallUrl}
-          title="Scan to view this wall"
-          subtitle={`Friends can view ${wall.recipient_display_name}'s ${scene} and hang a gift`}
-          filename={`yearwoven-${wall.recipient_display_name}-qr`}
-          size={164}
-          showUrl={false}
-          compact
-        />
-
-        <div className="space-y-3 border-t border-[var(--yw-border)] pt-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[var(--yw-ink)]">
-                Message for friends / group chat
+            <div className="space-y-1.5 border-t border-[var(--yw-border)] pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[var(--yw-ink)]">
+                  Reveal message for {wall.recipient_display_name}
+                </p>
+                <CopyButton text={recipientMessage} label="Copy message" />
+              </div>
+              <p className="rounded-[12px] border border-[var(--yw-border)] bg-[var(--yw-surface)] p-2.5 text-xs leading-relaxed text-[var(--yw-ink)]">
+                {recipientMessage}
               </p>
-              <CopyButton text={contributorMessage} label="Copy message" />
             </div>
-            <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] p-3 text-xs leading-relaxed text-[var(--yw-ink)]">
-              {contributorMessage}
-            </p>
           </div>
-
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[var(--yw-ink)]">
-                Reveal message for {wall.recipient_display_name}
-              </p>
-              <CopyButton text={recipientMessage} label="Copy message" />
-            </div>
-            <p className="rounded-[14px] border border-[var(--yw-border)] bg-[var(--yw-bg-subtle)] p-3 text-xs leading-relaxed text-[var(--yw-ink)]">
-              {recipientMessage}
-            </p>
-          </div>
-        </div>
+        </details>
       </div>
     </Modal>
   );

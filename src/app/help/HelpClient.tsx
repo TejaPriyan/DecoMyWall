@@ -219,9 +219,7 @@ export function HelpClient() {
           Need help with your wall?
         </h1>
         <p className="text-xs sm:text-sm leading-relaxed text-[#c2d4cd]">
-          Lost access to a Guest-created wall, stuck signing in, or want to
-          report an issue? Try a 10-second self-fix below or send a private
-          request directly to the site team.
+          Lost a Guest wall or hit a bug? Send a private message below.
         </p>
       </div>
 
@@ -605,9 +603,7 @@ export function HelpClient() {
               className="mt-0.5 shrink-0 text-[#e4ca90]"
             />
             <span>
-              Your email, wall link, and message are strictly private and stored
-              securely for the site administrator only. Nothing submitted here
-              is ever shown publicly. Need direct email help? Write to{" "}
+              Strictly private. Or email us at{" "}
               <a
                 href="mailto:decomywall05@gmail.com"
                 className="font-semibold text-[#e4ca90] underline underline-offset-2 hover:text-[#f5f8f4]"
