@@ -1,7 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import { ExternalLinkIcon, ShareIcon, StoryCardIcon } from '@/components/artwork';
+import {
+  ExternalLinkIcon,
+  FireworkIcon,
+  ShareIcon,
+  StoryCardIcon,
+} from '@/components/artwork';
 import {
   Alert,
   Button,
@@ -34,6 +39,7 @@ export interface ShareWallModalProps {
   giftCount?: number;
   snapshot3DDataUrl?: string | null;
   onOpenWallPhotoStory?: () => void;
+  onOpenNewYear2027?: () => void;
 }
 
 export function ShareWallModal({
@@ -44,6 +50,7 @@ export function ShareWallModal({
   giftCount = 0,
   snapshot3DDataUrl = null,
   onOpenWallPhotoStory,
+  onOpenNewYear2027,
 }: ShareWallModalProps) {
   const [shareFeedback, setShareFeedback] = React.useState<string | null>(null);
   const [clientOrigin, setClientOrigin] = React.useState('');
@@ -188,6 +195,19 @@ export function ShareWallModal({
           topperKey={wall.topper_key}
           tone="paper"
         />
+
+        {onOpenNewYear2027 ? (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            fullWidth
+            leftIcon={<FireworkIcon size={15} />}
+            onClick={onOpenNewYear2027}
+          >
+            New Year 2027 Countdown &amp; Cute Card
+          </Button>
+        ) : null}
 
         {onOpenWallPhotoStory ? (
           <div className="rounded-2xl border border-[#d2b579]/55 bg-[#0b2522] p-3.5 text-[#f5f8f4] space-y-2.5">

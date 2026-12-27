@@ -27,6 +27,11 @@ import {
   WISH_YEAR,
 } from '@/config/brand';
 import {
+  getNewYearCardHeadline,
+  getLocalNewYear2027Iso,
+} from '@/lib/new-year-2027';
+import { renderNewYear2027StoryCanvas } from '@/lib/new-year-2027-canvas';
+import {
   buildSafeFileSlug,
   downloadBlobAsPng,
   shareStoryImageBlob,
@@ -549,7 +554,21 @@ async function renderWallPhotoStoryCanvas(params: {
   use3DSnapshot?: boolean;
   snapshot3DDataUrl?: string | null;
   cuteAiMode?: boolean;
+  newYear2027Mode?: boolean;
 }): Promise<{ blob: Blob; dataUrl: string }> {
+  if (params.newYear2027Mode) {
+    const targetMs = Date.parse(getLocalNewYear2027Iso());
+    const isMidnightReached = Number.isFinite(targetMs) && Date.now() >= targetMs;
+    return renderNewYear2027StoryCanvas({
+      recipientName: params.recipientName,
+      giftCount: params.totalGifts,
+      headline: params.headline,
+      isMidnightReached,
+      shareUrl: params.shareUrl,
+      displayDomain: params.displayDomain,
+      includeQr: params.includeQr,
+    });
+  }
   if (params.cuteAiMode) {
     return renderCuteAiStoryCanvas({
       recipientName: params.recipientName,
@@ -1018,7 +1037,7 @@ export function WallPhotoStoryModal({
   onRequest3DScene,
 }: WallPhotoStoryModalProps) {
   const [selectedLayout, setSelectedLayout] = React.useState<LayoutKey>(layoutKey);
-  const [viewMode, setViewMode] = React.useState<'cute' | '3d' | '2d'>(
+  const [viewMode, setViewMode] = React.useState<'cute' | 'newyear2027' | '3d' | '2d'>(
     contributions.length === 0 ? 'cute' : '3d'
   );
   const [page, setPage] = React.useState(initialPage);
@@ -1127,6 +1146,7 @@ export function WallPhotoStoryModal({
     viewMode === '3d' && !hasMatching3DSnapshot && Boolean(onRequest3DScene);
   const effectiveUse3D = viewMode === '3d' && Boolean(snapshot3DDataUrl);
   const isCuteAiMode = viewMode === 'cute';
+  const isNewYear2027Mode = viewMode === 'newyear2027';
 
   const generateCurrentCanvas = React.useCallback(async () => {
     const container = svgStagingRef.current;
@@ -1156,6 +1176,7 @@ export function WallPhotoStoryModal({
       use3DSnapshot: effectiveUse3D,
       snapshot3DDataUrl,
       cuteAiMode: isCuteAiMode,
+      newYear2027Mode: isNewYear2027Mode,
     });
   }, [
     recipientName,
@@ -1171,6 +1192,7 @@ export function WallPhotoStoryModal({
     effectiveUse3D,
     snapshot3DDataUrl,
     isCuteAiMode,
+    isNewYear2027Mode,
   ]);
 
   // Re-render live 9:16 preview whenever options change while modal is open
@@ -1344,6 +1366,22 @@ export function WallPhotoStoryModal({
               ].join(' ')}
             >
               Cute AI
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'newyear2027'}
+              onClick={() => {
+                setViewMode('newyear2027');
+                setHeadline(getNewYearCardHeadline(recipientName, false));
+              }}
+              className={[
+                'rounded-full px-2.5 py-1 text-xs font-bold transition-colors',
+                viewMode === 'newyear2027'
+                  ? 'bg-[#e9b44c] text-[#081a17] shadow-xs'
+                  : 'text-[#f3dfb1] hover:text-white',
+              ].join(' ')}
+            >
+              2027
             </button>
             {snapshot3DDataUrl || onRequest3DScene ? (
               <button

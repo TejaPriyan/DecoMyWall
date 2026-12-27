@@ -554,3 +554,19 @@ export function PaletteIcon(props: IconProps) {
     </IconShell>
   );
 }
+
+export function FireworkIcon(props: IconProps) {
+  return (
+    <IconShell {...props}>
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <path d="M12 3.5v4.2" />
+      <path d="M12 16.3v4.2" />
+      <path d="M3.5 12h4.2" />
+      <path d="M16.3 12h4.2" />
+      <path d="M6.2 6.2l2.9 2.9" />
+      <path d="M14.9 14.9l2.9 2.9" />
+      <path d="M17.8 6.2l-2.9 2.9" />
+      <path d="M9.1 14.9l-2.9 2.9" />
+    </IconShell>
+  );
+}

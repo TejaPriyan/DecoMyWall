@@ -11,9 +11,11 @@ import {
   ChevronDownIcon,
   ClockIcon,
   ConstellationIcon,
+  Cute2027BadgeArt,
   DeleteIcon,
   EmptyWallIllustration,
   EyeOffIcon,
+  FireworkIcon,
   ListIcon,
   LockIcon,
   MusicNoteIcon,
@@ -23,7 +25,6 @@ import {
   SlidersIcon,
   SparkIcon,
   StoryCardIcon,
-  SurpriseRevealIllustration,
   TreeIcon,
   UnlockIcon,
   WallGridIcon,
@@ -53,6 +54,10 @@ import {
   WALL_ATMOSPHERE_LIST,
 } from '@/config/wall-atmospheres';
 import { AmbientMusicBoxPlayer } from '@/lib/audio/ambient-music';
+import {
+  formatCompactNewYearPill,
+  getEffectiveNewYearTarget,
+} from '@/lib/new-year-2027';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type {
   ApiErrorResponse,
@@ -74,6 +79,8 @@ import {
 import { DemoGiftModal } from './DemoGiftModal';
 import { GiftReplyStoryModal } from './GiftReplyStoryModal';
 import { GiftUnwrapModal } from './GiftUnwrapModal';
+import { NewYear2027Modal } from './NewYear2027Modal';
+import { NewYearFireworksOverlay } from './NewYearFireworksOverlay';
 import { PhotoLightbox, type PhotoLightboxState } from './PhotoLightbox';
 import { PinGate } from './PinGate';
 import { ReportContributionModal } from './ReportContributionModal';
@@ -175,10 +182,8 @@ function UnrevealedWallView({
         padding="md"
         className="text-center space-y-5 bg-[#12332d]/90 border-white/15 text-[#f5f8f4]"
       >
-        <div className="mx-auto max-w-[190px]">
-          <SurpriseRevealIllustration
-            title={`Sealed keepsake waiting to open for ${recipientName}`}
-          />
+        <div className="mx-auto max-w-[230px] flex justify-center">
+          <Cute2027BadgeArt compact />
         </div>
 
         <div className="space-y-1.5">
@@ -394,6 +399,63 @@ export function WallExperience({
   const router = useRouter();
   const [shareOpen, setShareOpen] = React.useState(false);
   const [wallPhotoStoryOpen, setWallPhotoStoryOpen] = React.useState(false);
+  const [newYearOpen, setNewYearOpen] = React.useState(false);
+  const [fireworksBurstKey, setFireworksBurstKey] = React.useState(0);
+  const [newYearNowMs, setNewYearNowMs] = React.useState<number | null>(null);
+  const hadMidnightBeforeRef = React.useRef<boolean | null>(null);
+
+  const activeRevealAt = resolvedData?.revealAt ?? wall?.reveal_at ?? null;
+
+  React.useEffect(() => {
+    setNewYearNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNewYearNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const newYearTarget = React.useMemo(
+    () => getEffectiveNewYearTarget(activeRevealAt, newYearNowMs),
+    [activeRevealAt, newYearNowMs]
+  );
+
+  const compactNewYearLabel = React.useMemo(
+    () =>
+      formatCompactNewYearPill(
+        newYearTarget.countdown,
+        newYearNowMs !== null,
+        newYearTarget.isMidnightReached
+      ),
+    [newYearTarget.countdown, newYearNowMs, newYearTarget.isMidnightReached]
+  );
+
+  // Auto-launch gentle fireworks once if midnight strikes while the user is watching the wall
+  React.useEffect(() => {
+    if (newYearNowMs === null) return;
+    if (hadMidnightBeforeRef.current === false && newYearTarget.isMidnightReached) {
+      setFireworksBurstKey((prev) => prev + 1);
+    }
+    hadMidnightBeforeRef.current = newYearTarget.isMidnightReached;
+  }, [newYearNowMs, newYearTarget.isMidnightReached]);
+
+  const handleLockForNewYear = React.useCallback(
+    async (isoDate: string): Promise<boolean> => {
+      if (!wall || isSample) return false;
+      try {
+        const response = await fetch(`/api/walls/${encodeURIComponent(wall.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reveal_at: isoDate }),
+        });
+        if (!response.ok) return false;
+        await onRefresh?.();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [wall, isSample, onRefresh]
+  );
   const [captured3DSnapshot, setCaptured3DSnapshot] = React.useState<{
     dataUrl: string;
     layout: LayoutKey;
@@ -950,8 +1012,8 @@ export function WallExperience({
           </button>
         </div>
 
-        {/* Clean gift count + Replay pill (no Page 1..6 dropdown clutter) */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5 text-xs text-[#d6e4e0]">
+        {/* Clean gift count + Replay pill + Cute minimal 2027 countdown pill */}
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[#d6e4e0]">
           <span className="font-semibold text-[#f8fbfa] tabular-nums drop-shadow-[0_1px_6px_rgba(0,0,0,0.4)]">
             {filteredContributions.length}{' '}
             {filteredContributions.length === 1 ? 'gift' : 'gifts'}
@@ -967,6 +1029,19 @@ export function WallExperience({
               <span>Replay</span>
             </button>
           ) : null}
+
+          <button
+            type="button"
+            onClick={() => {
+              setFireworksBurstKey((prev) => prev + 1);
+              setNewYearOpen(true);
+            }}
+            aria-label={`Open New Year ${WISH_YEAR} countdown and share card`}
+            className="inline-flex items-center gap-1 rounded-full border border-[#ff8aa6]/65 bg-gradient-to-r from-[#ff4b6e]/30 via-[#e9b44c]/28 to-[#79d8ba]/24 px-2.5 py-0.5 text-[0.72rem] font-semibold yw-font-display text-[#fff5d6] tabular-nums backdrop-blur-md shadow-[0_4px_14px_-4px_rgba(255,75,110,0.45)] transition-all hover:border-[#ffe599] hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e4ca90]"
+          >
+            <FireworkIcon size={11} className="text-[#ffe599] shrink-0" />
+            <span>{compactNewYearLabel}</span>
+          </button>
         </div>
 
         {/* Single-row compact controls: Wall|Tree|House + 3D|2D + BG Mood + List (zero orphan 2nd row) */}
@@ -1888,6 +1963,24 @@ export function WallExperience({
         onRequest3DScene={webglFailed ? undefined : handleRequest3DSceneForStory}
       />
 
+      <NewYearFireworksOverlay burstKey={fireworksBurstKey} />
+
+      <NewYear2027Modal
+        open={newYearOpen}
+        onClose={() => setNewYearOpen(false)}
+        slug={wall.random_slug}
+        recipientName={wall.recipient_display_name}
+        layoutKey={sceneLayout}
+        giftCount={contributions.length}
+        revealAt={activeRevealAt}
+        isCreator={resolvedData.isCreator && !isSample}
+        isSample={isSample}
+        onTriggerFireworks={() => setFireworksBurstKey((prev) => prev + 1)}
+        onLockForNewYear={
+          resolvedData.isCreator && !isSample ? handleLockForNewYear : undefined
+        }
+      />
+
       {!isSample ? (
         <ShareWallModal
           open={shareOpen}
@@ -1898,6 +1991,11 @@ export function WallExperience({
           onOpenWallPhotoStory={() => {
             setShareOpen(false);
             setWallPhotoStoryOpen(true);
+          }}
+          onOpenNewYear2027={() => {
+            setShareOpen(false);
+            setFireworksBurstKey((prev) => prev + 1);
+            setNewYearOpen(true);
           }}
         />
       ) : (

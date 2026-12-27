@@ -53,6 +53,7 @@ export {
   MusicNoteIcon,
   PlayTriangleIcon,
   PaletteIcon,
+  FireworkIcon,
   type IconProps,
 } from './Icons';
 
@@ -99,3 +100,8 @@ export {
   type SceneGiftSlot,
   type CuteSceneBackdropProps,
 } from './CuteSceneStage';
+
+export {
+  Cute2027BadgeArt,
+  type Cute2027BadgeArtProps,
+} from './NewYear2027Art';

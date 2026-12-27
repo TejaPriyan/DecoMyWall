@@ -50,6 +50,7 @@ import {
   WALL_ATMOSPHERE_LIST,
 } from "@/config/wall-atmospheres";
 import { WallAtmosphereOverlay } from "@/components/wall/WallAtmosphereOverlay";
+import { NEW_YEAR_2027_LOCAL_INPUT } from "@/lib/new-year-2027";
 import {
   extractUserDisplayName,
   formatSupabaseAuthError,
@@ -1706,6 +1707,47 @@ export function CreateWallWizard() {
                       </div>
 
                       <div className="space-y-3 border-t border-white/10 pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-[#e4ca90]">
+                            Quick New Year preset
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  revealAtLocal: NEW_YEAR_2027_LOCAL_INPUT,
+                                }))
+                              }
+                              aria-pressed={
+                                draft.revealAtLocal === NEW_YEAR_2027_LOCAL_INPUT
+                              }
+                              className={[
+                                "rounded-full border px-2.5 py-1 text-[11px] font-semibold yw-font-display transition-colors",
+                                draft.revealAtLocal === NEW_YEAR_2027_LOCAL_INPUT
+                                  ? "border-[#e4ca90] bg-[#d2b579]/25 text-[#fff9f2]"
+                                  : "border-white/15 bg-white/[0.06] text-[#f3dfb1] hover:border-[#e4ca90]/60",
+                              ].join(" ")}
+                            >
+                              Jan 1, {WISH_YEAR} · 12:00 AM
+                            </button>
+                            {draft.revealAtLocal ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraft((prev) => ({
+                                    ...prev,
+                                    revealAtLocal: "",
+                                  }))
+                                }
+                                className="text-[11px] font-medium text-[#c2d4cd] underline underline-offset-2 hover:text-white"
+                              >
+                                Clear
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
                         <Input
                           label="Surprise Reveal date & time (optional)"
                           type="datetime-local"
