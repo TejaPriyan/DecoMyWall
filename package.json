@@ -45,6 +45,7 @@
   },
   "overrides": {
     "postcss": "$postcss",
-    "zod": "$zod"
+    "zod": "$zod",
+    "minimatch": ">=11.0.25"
   }
 }
