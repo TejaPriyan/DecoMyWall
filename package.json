@@ -46,6 +46,9 @@
   "overrides": {
     "postcss": "$postcss",
     "zod": "$zod",
+    "@eslint/eslintrc": {
+      "minimatch": "3.1.5"
+    },
     "minimatch": ">=11.0.25"
   }
 }
